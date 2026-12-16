@@ -22,18 +22,13 @@ app.use(
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, server-to-server)
       if (!origin) return callback(null, true);
 
-      if (
-        env.ALLOWED_ORIGINS.includes(origin) ||
-        env.NODE_ENV === "development" ||
-        origin.includes("budhramtravels.com") ||
-        origin.includes("localhost")
-      ) {
-        return callback(null, true);
-      }
-      return callback(null, true); // Permissive in dev/staging, configurable via env
+      const isLocalDevelopmentOrigin =
+        env.NODE_ENV === "development" &&
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+
+      return callback(null, isLocalDevelopmentOrigin || env.ALLOWED_ORIGINS.includes(origin));
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],

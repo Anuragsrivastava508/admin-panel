@@ -1,5 +1,8 @@
 const express = require("express");
 const router = express.Router();
+const { protectAdmin } = require("../middleware/authMiddleware");
+const contentController = require("../controllers/contentController");
+const mediaController = require("../controllers/mediaController");
 
 const authRoutes = require("./authRoutes");
 const bookingRoutes = require("./bookingRoutes");
@@ -14,6 +17,7 @@ const paymentRoutes = require("./paymentRoutes");
 const odometerRoutes = require("./odometerRoutes");
 const notificationRoutes = require("./notificationRoutes");
 const contentRoutes = require("./contentRoutes");
+const websiteHandoffRoutes = require("./websiteHandoffRoutes");
 const statsRoutes = require("./statsRoutes");
 const settingsRoutes = require("./settingsRoutes");
 const healthRoutes = require("./healthRoutes");
@@ -21,6 +25,10 @@ const healthRoutes = require("./healthRoutes");
 // 1. Authentication & Admin Profiles
 router.use("/auth", authRoutes);
 router.use("/admin", authRoutes); // Alias for REST consistency
+router.get("/public/content", contentController.getPublicContent);
+router.get("/public/media", mediaController.getPublicMedia);
+router.use("/admin/packages", protectAdmin, packageRoutes);
+router.use("/admin/testimonials", protectAdmin, testimonialRoutes);
 
 // 2. Bookings & Dispatch
 router.use("/bookings", bookingRoutes);
@@ -52,6 +60,7 @@ router.use("/payments", paymentRoutes);
 
 // 9. Website CMS & Notifications
 router.use("/content", contentRoutes);
+router.use("/website-handoff", websiteHandoffRoutes);
 router.use("/notifications", notificationRoutes);
 
 // 10. Settings & Governance

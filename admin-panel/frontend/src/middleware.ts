@@ -21,10 +21,7 @@ export function middleware(request: NextRequest) {
   const token = request.cookies.get("budhram_admin_session")?.value;
   const isAuthPage = pathname.startsWith("/login");
 
-  // Redirect to dashboard if logged-in user visits /login
-  if (isAuthPage && token) {
-    return NextResponse.redirect(new URL("/", request.url));
-  }
+  if (isAuthPage) return NextResponse.next();
 
   // Redirect to /login if unauthenticated user tries to visit protected admin pages
   if (!token && !isAuthPage) {

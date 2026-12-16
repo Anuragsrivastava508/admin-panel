@@ -11,7 +11,8 @@ export function MediaGallery() {
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [isLoading, setIsLoading] = useState(true);
   const [lightboxImage, setLightboxImage] = useState<any | null>(null);
-  const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<any | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -19,7 +20,8 @@ export function MediaGallery() {
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("EXTERIOR");
   const [url, setUrl] = useState("");
-  const [isUploading, setIsUploading] = useState(false);
+  const [alt, setAlt] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   const fetchMedia = async () => {
     setIsLoading(true);
@@ -43,40 +45,65 @@ export function MediaGallery() {
     fetchMedia();
   }, [selectedCategory]);
 
-  const handleUploadSubmit = async (e: React.FormEvent) => {
+  const openAddForm = () => {
+    setEditingItem(null);
+    setTitle("");
+    setCategory("EXTERIOR");
+    setUrl("");
+    setAlt("");
+    setIsAddOpen(true);
+  };
+
+  const openEditForm = (item: any) => {
+    setEditingItem(item);
+    setTitle(item.title || "");
+    setCategory(item.category || "EXTERIOR");
+    setUrl(item.url || "");
+    setAlt(item.alt || "");
+    setIsAddOpen(true);
+  };
+
+  const closeForm = () => {
+    setIsAddOpen(false);
+    setEditingItem(null);
+  };
+
+  const handleSaveMedia = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title || !url) return;
-    setIsUploading(true);
+    setIsSaving(true);
 
     try {
-      const res = await fetch("/api/media", {
-        method: "POST",
+      const res = await fetch(editingItem ? `/api/media/${editingItem.id}` : "/api/media", {
+        method: editingItem ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title,
           category,
           url,
-          alt: title,
-          size: "1.4 MB",
-          isFeatured: true,
+          alt: alt || title,
+          ...(editingItem ? { isFeatured: editingItem.isFeatured } : { isFeatured: true }),
         }),
       });
 
       if (!res.ok) {
-        showToast("Error", "Could not save image", "error");
-        setIsUploading(false);
+        const error = await res.json();
+        showToast("Error", error.error || "Could not save media details", "error");
+        setIsSaving(false);
         return;
       }
 
-      showToast("Photo Enrolled", "Image saved to fleet showcase gallery", "success");
-      setIsUploading(false);
-      setIsUploadOpen(false);
-      setTitle("");
-      setUrl("");
+      showToast(
+        "Media Saved",
+        editingItem ? "Image details updated in the CRM library." : "Stored in the CRM library; not uploaded or published.",
+        "success"
+      );
+      setIsSaving(false);
+      closeForm();
       fetchMedia();
     } catch {
       showToast("Error", "Server connection issue", "error");
-      setIsUploading(false);
+      setIsSaving(false);
     }
   };
 
@@ -111,14 +138,14 @@ export function MediaGallery() {
         <div>
           <div className="flex items-center gap-2">
             <h2 className="font-headline text-[24px] font-extrabold text-charcoal-accent tracking-tight">
-              Fleet Media &amp; Cabin Showcase Gallery
+              Media URL Library
             </h2>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-headline font-bold bg-gold-subtle text-secondary border border-gold-light/20">
               {media.length} ENROLLED ASSETS
             </span>
           </div>
           <p className="text-[13px] text-outline mt-1">
-            Manage high-resolution photography of Force cruisers, mahogany cockpits, and mountain expeditions.
+            Manage external image URLs. This editor does not upload files or publish them to the public website.
           </p>
         </div>
 
@@ -134,11 +161,11 @@ export function MediaGallery() {
           </a>
           <button
             type="button"
-            onClick={() => setIsUploadOpen(true)}
+            onClick={openAddForm}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-charcoal-accent text-white font-headline text-[13px] font-bold hover:bg-slate-800 transition-all shadow-sm"
           >
-            <span className="material-symbols-outlined text-[18px]">add_photo_alternate</span>
-            <span>Upload Image</span>
+            <span className="material-symbols-outlined text-[18px]">add_link</span>
+            <span>Add Image URL</span>
           </button>
         </div>
       </div>
@@ -181,7 +208,7 @@ export function MediaGallery() {
                 onClick={() => setLightboxImage(item)}
               >
                 <img
-                  alt={item.title}
+                  alt={item.alt || item.title}
                   src={item.url}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
@@ -212,6 +239,14 @@ export function MediaGallery() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => openEditForm(item)}
+                    className="p-1 rounded-lg hover:bg-surface-subtle text-outline hover:text-charcoal-accent transition-colors"
+                    title="Edit Image Details"
+                  >
+                    <span className="material-symbols-outlined text-[17px]">edit</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setDeleteTarget(item)}
                     className="p-1 rounded-lg hover:bg-red-50 text-outline hover:text-status-alert transition-colors"
                     title="Delete Image"
@@ -236,7 +271,7 @@ export function MediaGallery() {
             onClick={(e) => e.stopPropagation()}
           >
             <img
-              alt={lightboxImage.title}
+              alt={lightboxImage.alt || lightboxImage.title}
               src={lightboxImage.url}
               className="max-w-full max-h-[75vh] object-contain rounded-xl shadow-2xl"
             />
@@ -255,24 +290,24 @@ export function MediaGallery() {
         </div>
       )}
 
-      {/* Upload Image Modal */}
-      {isUploadOpen && (
+      {/* Add Image URL Modal */}
+      {isAddOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-charcoal-accent/60 backdrop-blur-xs animate-in fade-in duration-200">
           <div className="bg-surface-card rounded-2xl border border-border-clean shadow-2xl max-w-md w-full p-6 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-3 border-b border-border-clean">
               <h3 className="font-headline text-[17px] font-bold text-charcoal-accent">
-                Upload Image to Showcase
+                {editingItem ? "Edit Media Details" : "Add Image URL to Media Library"}
               </h3>
               <button
                 type="button"
-                onClick={() => setIsUploadOpen(false)}
+                onClick={closeForm}
                 className="p-1 rounded-lg text-outline hover:bg-surface-subtle"
               >
                 <span className="material-symbols-outlined text-[20px]">close</span>
               </button>
             </div>
 
-            <form onSubmit={handleUploadSubmit} className="mt-4 flex flex-col gap-4 text-[13px]">
+            <form onSubmit={handleSaveMedia} className="mt-4 flex flex-col gap-4 text-[13px]">
               <div>
                 <label className="block text-[11px] font-headline font-bold uppercase text-outline mb-1">
                   Image Title / Caption *
@@ -280,6 +315,7 @@ export function MediaGallery() {
                 <input
                   type="text"
                   required
+                  maxLength={120}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Cream Leatherette Pushback Suite"
@@ -289,7 +325,7 @@ export function MediaGallery() {
 
               <div>
                 <label className="block text-[11px] font-headline font-bold uppercase text-outline mb-1">
-                  Showcase Category *
+                  Category *
                 </label>
                 <select
                   value={category}
@@ -317,25 +353,39 @@ export function MediaGallery() {
                 />
               </div>
 
+              <div>
+                <label className="block text-[11px] font-headline font-bold uppercase text-outline mb-1">
+                  Alt Text / Description
+                </label>
+                <input
+                  type="text"
+                  maxLength={240}
+                  value={alt}
+                  onChange={(e) => setAlt(e.target.value)}
+                  placeholder="Describe the image for accessibility"
+                  className="w-full px-3 py-2 rounded-xl border border-border-clean bg-surface-subtle text-on-surface"
+                />
+              </div>
+
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-border-clean">
                 <button
                   type="button"
-                  onClick={() => setIsUploadOpen(false)}
+                  onClick={closeForm}
                   className="px-4 py-2 rounded-xl border border-border-clean text-outline hover:text-charcoal-accent font-headline text-[13px] font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={isUploading}
+                  disabled={isSaving}
                   className="px-5 py-2.5 rounded-xl bg-charcoal-accent text-white font-headline text-[13px] font-bold shadow-md hover:bg-slate-800 transition-colors flex items-center gap-2 disabled:opacity-50"
                 >
-                  {isUploading && (
+                  {isSaving && (
                     <span className="material-symbols-outlined text-[16px] animate-spin">
                       progress_activity
                     </span>
                   )}
-                  <span>Save Image</span>
+                  <span>{isSaving ? "Saving..." : editingItem ? "Save Changes" : "Save URL"}</span>
                 </button>
               </div>
             </form>

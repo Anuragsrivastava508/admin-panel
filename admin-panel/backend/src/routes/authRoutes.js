@@ -4,8 +4,9 @@ const authController = require("../controllers/authController");
 const { protectAdmin, optionalAuth } = require("../middleware/authMiddleware");
 
 // Public endpoints
+router.get("/setup", authController.getSetupStatus);
 router.post("/login", authController.login);
-router.post("/register", authController.register);
+router.post("/register", optionalAuth, authController.register);
 router.post("/logout", authController.logout);
 
 // Protected endpoints

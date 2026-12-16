@@ -126,7 +126,7 @@ export function PackageModal({
                 {packageItem ? "Edit Tour Circuit" : "Add New Tour Circuit"}
               </h3>
               <p className="text-[12px] text-outline">
-                Configure package pricing, distance and inclusions for web publishing
+                Configure trip details. ACTIVE records are returned by the public API; the static website is not connected yet.
               </p>
             </div>
           </div>

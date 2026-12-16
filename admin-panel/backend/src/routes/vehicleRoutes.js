@@ -1,10 +1,10 @@
 const express = require("express");
 const router = express.Router();
 const vehicleController = require("../controllers/vehicleController");
-const { protectAdmin } = require("../middleware/authMiddleware");
+const { protectAdmin, optionalAuth } = require("../middleware/authMiddleware");
 
 // GET all vehicles
-router.get("/", vehicleController.getVehicles);
+router.get("/", optionalAuth, vehicleController.getVehicles);
 
 // POST register vehicle
 router.post("/", protectAdmin, vehicleController.createVehicle);

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { Sidebar, TabKey } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { useToast } from "@/components/ui/Toast";
@@ -25,6 +26,7 @@ import { MediaGallery } from "@/components/cms/MediaGallery";
 import { TestimonialsManager } from "@/components/cms/TestimonialsManager";
 import { ContactInfoEditor } from "@/components/cms/ContactInfoEditor";
 import { SeoSettingsEditor } from "@/components/cms/SeoSettingsEditor";
+import { WebsiteHandoff } from "@/components/cms/WebsiteHandoff";
 import { AdminSettings } from "@/components/admin/AdminSettings";
 
 // Quick Action Modals
@@ -32,12 +34,25 @@ import { ManualBookingModal } from "@/components/bookings/ManualBookingModal";
 import { PackageModal } from "@/components/packages/PackageModal";
 import { AddVehicleModal } from "@/components/fleet/AddVehicleModal";
 
+interface AdminProfile {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  phone?: string | null;
+}
+
 export default function AdminDashboardPage() {
+  const router = useRouter();
   const { showToast } = useToast();
 
   const [currentTab, setCurrentTab] = useState<TabKey>("dashboard");
   const [isOpenMobile, setIsOpenMobile] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [admin, setAdmin] = useState<AdminProfile | null>(null);
+  const [sessionState, setSessionState] = useState<"checking" | "authenticated" | "unauthenticated">(
+    "checking"
+  );
 
   // Global Dispatch & Live Fleet Stats (Initialized to 0, populated strictly from actual database records)
   const [stats, setStats] = useState({
@@ -65,13 +80,50 @@ export default function AdminDashboardPage() {
 
   // Edge CDN Sync state
   const [isSyncing, setIsSyncing] = useState(false);
-  const [syncPercent, setSyncPercent] = useState(0);
 
   // Quick Action Modal states
   const [isManualBookingOpen, setIsManualBookingOpen] = useState(false);
   const [isAddPackageOpen, setIsAddPackageOpen] = useState(false);
   const [isAddVehicleOpen, setIsAddVehicleOpen] = useState(false);
   const [selectedEnquiryForBooking, setSelectedEnquiryForBooking] = useState<any | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    fetch("/api/auth/me")
+      .then(async (response) => {
+        if (!response.ok) {
+          if (active) {
+            setSessionState("unauthenticated");
+            router.replace("/login");
+          }
+          return null;
+        }
+
+        return response.json();
+      })
+      .then((data) => {
+        if (!active) return;
+
+        if (data?.authenticated && data.admin) {
+          setAdmin(data.admin);
+          setSessionState("authenticated");
+        } else {
+          setSessionState("unauthenticated");
+          router.replace("/login");
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setSessionState("unauthenticated");
+          router.replace("/login");
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   // Fetch Dashboard Analytics
   const fetchStats = async () => {
@@ -155,41 +207,27 @@ export default function AdminDashboardPage() {
   const handleTriggerSync = async () => {
     if (isSyncing) return;
     setIsSyncing(true);
-    setSyncPercent(15);
-
-    const interval = setInterval(() => {
-      setSyncPercent((prev) => {
-        if (prev >= 90) {
-          clearInterval(interval);
-          return 90;
-        }
-        return prev + 25;
-      });
-    }, 200);
 
     try {
       const res = await fetch("/api/content/sync", { method: "POST" });
-      clearInterval(interval);
-      setSyncPercent(100);
-
+      const data = await res.json();
       if (res.ok) {
-        const data = await res.json();
         showToast(
-          "Edge CDN Synced",
-          data.message || "All dynamic packages & pricing pushed live to budhramtravels.com",
+          "Website sync completed",
+          data.message || "The public website connection reported success.",
           "success"
         );
       } else {
-        showToast("Sync Error", "Could not complete Edge sync", "error");
+        showToast(
+          "Website sync unavailable",
+          data.error || "The public website is not connected.",
+          "warning"
+        );
       }
     } catch {
-      clearInterval(interval);
-      showToast("Sync Error", "Server connection issue", "error");
+      showToast("Website sync failed", "Could not reach the publishing service.", "error");
     } finally {
-      setTimeout(() => {
-        setIsSyncing(false);
-        setSyncPercent(0);
-      }, 600);
+      setIsSyncing(false);
     }
   };
 
@@ -198,6 +236,27 @@ export default function AdminDashboardPage() {
     setSelectedEnquiryForBooking(enquiry);
     setIsManualBookingOpen(true);
   };
+
+  const recentEnquiries = enquiries.filter((enquiry) => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return true;
+    return [enquiry.name, enquiry.phone, enquiry.email, enquiry.destinationCircuit]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(query));
+  });
+
+  if (sessionState !== "authenticated") {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-surface-canvas px-4">
+        <div className="flex items-center gap-3 rounded-2xl border border-border-clean bg-surface-card px-5 py-4 shadow-sm">
+          <span className="h-5 w-5 animate-spin rounded-full border-2 border-border-strong border-t-secondary" />
+          <span className="text-sm font-medium text-on-surface-variant">
+            {sessionState === "unauthenticated" ? "Redirecting to sign in..." : "Verifying your session..."}
+          </span>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-surface-subtle text-charcoal-accent font-sans antialiased">
@@ -216,8 +275,9 @@ export default function AdminDashboardPage() {
         <Header
           onOpenMobileSidebar={() => setIsOpenMobile(true)}
           onSearchChange={setSearchQuery}
-          adminName="Administrator"
-          adminRole="Admin"
+          adminName={admin?.name || "Administrator"}
+          adminRole={admin?.role || "Admin"}
+          adminEmail={admin?.email || ""}
         />
 
         {/* Dynamic Workspace Container with generous clearance below navbar */}
@@ -230,14 +290,13 @@ export default function AdminDashboardPage() {
                 stats={stats}
                 onQuickAction={handleQuickAction}
                 isSyncing={isSyncing}
-                syncPercent={syncPercent}
               />
 
               {/* Operational Real-time Row: Live Inquiries & Fleet Readiness */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2">
                   <RecentEnquiriesTable
-                    enquiries={enquiries.slice(0, 5)}
+                    enquiries={recentEnquiries.slice(0, 5)}
                     onViewAll={() => setCurrentTab("enquiries-and-bookings")}
                     onSelectEnquiry={() => setCurrentTab("enquiries-and-bookings")}
                     onConvertToBooking={handleConvertToBooking}
@@ -295,6 +354,9 @@ export default function AdminDashboardPage() {
           {/* TAB 10: HOMEPAGE CMS */}
           {currentTab === "homepage-cms" && <DynamicContentManager />}
 
+          {/* TAB: WEBSITE SOURCE FILES */}
+          {currentTab === "website-handoff" && <WebsiteHandoff />}
+
           {/* TAB 11: MEDIA GALLERY */}
           {currentTab === "media-gallery" && <MediaGallery />}
 
@@ -308,7 +370,13 @@ export default function AdminDashboardPage() {
           {currentTab === "seo-settings" && <SeoSettingsEditor />}
 
           {/* TAB 15: ADMIN SETTINGS & SECURITY */}
-          {currentTab === "admin-settings" && <AdminSettings />}
+          {currentTab === "admin-settings" && (
+            <AdminSettings
+              adminName={admin?.name}
+              adminEmail={admin?.email}
+              adminRole={admin?.role}
+            />
+          )}
         </main>
       </div>
 

@@ -3,6 +3,21 @@
 import React from "react";
 import { formatDate } from "@/lib/utils";
 
+const legacyLeadStatuses: Record<string, string> = {
+  CONVERTED: "CONFIRMED",
+  CLOSED: "CANCELLED",
+  RESOLVED: "COMPLETED",
+};
+const leadStatusLabels: Record<string, string> = {
+  NEW: "New",
+  CONTACTED: "Contacted",
+  FOLLOW_UP: "Follow-up",
+  QUOTE_SENT: "Quotation Sent",
+  CONFIRMED: "Confirmed",
+  CANCELLED: "Cancelled",
+  COMPLETED: "Completed",
+};
+
 interface EnquiryItem {
   id: string;
   name: string;
@@ -31,7 +46,7 @@ export function RecentEnquiriesTable({
   onConvertToBooking,
 }: RecentEnquiriesTableProps) {
   const getStatusBadge = (status: string) => {
-    switch (status) {
+    switch (legacyLeadStatuses[status] || status) {
       case "NEW":
         return "bg-gold-subtle text-secondary border-gold-light/30 font-bold";
       case "QUOTE_SENT":
@@ -40,10 +55,9 @@ export function RecentEnquiriesTable({
         return "bg-purple-50 text-purple-700 border-purple-200 font-semibold";
       case "FOLLOW_UP":
         return "bg-amber-50 text-amber-700 border-amber-200 font-semibold";
-      case "CONVERTED":
+      case "CONFIRMED":
         return "bg-emerald-50 text-emerald-800 border-emerald-200 font-bold";
-      case "CLOSED":
-      case "RESOLVED":
+      case "COMPLETED":
         return "bg-slate-100 text-slate-700 border-slate-200 font-semibold";
       case "CANCELLED":
         return "bg-red-50 text-red-700 border-red-200 font-semibold";
@@ -97,7 +111,7 @@ export function RecentEnquiriesTable({
                       0 Customer Inquiries
                     </p>
                     <p className="text-[12px] text-outline max-w-xs">
-                      Incoming travel inquiries from budhramtravels.com and WhatsApp will be listed here in real-time.
+                      Enquiries saved through the backend will be listed here.
                     </p>
                   </div>
                 </td>
@@ -140,7 +154,8 @@ export function RecentEnquiriesTable({
                         enq.status
                       )}`}
                     >
-                      {enq.status}
+                      {leadStatusLabels[legacyLeadStatuses[enq.status] || enq.status] ||
+                        enq.status.replace(/_/g, " ")}
                     </span>
                   </td>
                   <td className="py-3 pl-2 text-right whitespace-nowrap">

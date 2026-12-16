@@ -1,14 +1,26 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  ArrowRight,
+  CarFront,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Mail,
+  MapPinned,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 
 export default function LoginPage() {
   const router = useRouter();
   const { showToast } = useToast();
-
   const [isRegisterMode, setIsRegisterMode] = useState(false);
+  const [registrationOpen, setRegistrationOpen] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -17,8 +29,28 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    let active = true;
+
+    fetch("/api/auth/setup")
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not check account setup status");
+        return response.json();
+      })
+      .then((data) => {
+        if (active) setRegistrationOpen(Boolean(data.registrationOpen));
+      })
+      .catch(() => {
+        if (active) setRegistrationOpen(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     setErrorMsg("");
     setIsLoading(true);
 
@@ -28,264 +60,281 @@ export default function LoginPage() {
       : { email, password };
 
     try {
-      const res = await fetch(endpoint, {
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
+      const data = await response.json();
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        const errorText = data.error || (isRegisterMode ? "Could not create admin account." : "Invalid credentials.");
-        setErrorMsg(errorText);
-        showToast("Authentication Failed", errorText, "error");
-        setIsLoading(false);
+      if (!response.ok) {
+        const message =
+          data.error || (isRegisterMode ? "Could not create the administrator account." : "Invalid credentials.");
+        setErrorMsg(message);
+        showToast("Sign-in failed", message, "error");
         return;
       }
 
       showToast(
-        isRegisterMode ? "Admin Account Created" : "Access Granted",
-        "Welcome to Budhram Tour & Travels CMS",
+        isRegisterMode ? "Account created" : "Welcome back",
+        "You are signed in to the Budhram operations portal.",
         "success"
       );
       router.push("/");
       router.refresh();
     } catch {
-      setErrorMsg("Network error occurred. Please try again.");
-      showToast("Connection Error", "Could not connect to authentication server", "error");
+      const message = "Could not connect to the authentication service. Try again.";
+      setErrorMsg(message);
+      showToast("Connection error", message, "error");
+    } finally {
       setIsLoading(false);
     }
   };
 
+  const switchMode = (register: boolean) => {
+    setIsRegisterMode(register);
+    setErrorMsg("");
+  };
+
   return (
-    <div className="min-h-screen w-full bg-surface-canvas flex flex-col justify-center items-center p-4 relative overflow-hidden">
-      {/* Background ambient lighting */}
-      <div className="absolute top-0 right-1/4 w-96 h-96 bg-gold-light/10 rounded-full blur-3xl pointer-events-none"></div>
-      <div className="absolute bottom-0 left-1/4 w-96 h-96 bg-charcoal-accent/5 rounded-full blur-3xl pointer-events-none"></div>
+    <main className="min-h-screen bg-slate-100 p-4 sm:p-8 lg:flex lg:items-center lg:justify-center">
+      <div className="mx-auto grid min-h-[min(760px,calc(100vh-4rem))] w-full max-w-6xl overflow-hidden rounded-[28px] border border-white bg-white shadow-2xl shadow-slate-900/10 lg:grid-cols-[1.05fr_0.95fr]">
+        <section className="relative hidden overflow-hidden bg-slate-950 px-10 py-12 text-white lg:flex lg:flex-col lg:justify-between xl:px-14">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_18%_8%,rgba(245,158,11,0.22),transparent_38%),linear-gradient(145deg,#17263b_0%,#0b1423_70%)]" />
+          <div className="absolute -bottom-24 -left-20 h-80 w-[130%] rotate-[-8deg] rounded-[50%] border border-white/10 bg-white/[0.03]" />
+          <div className="absolute -bottom-36 -left-12 h-80 w-[130%] rotate-[-8deg] rounded-[50%] border border-amber-300/15" />
 
-      <div className="w-full max-w-md bg-surface-card rounded-2xl border border-border-clean shadow-xl p-8 relative z-10 flex flex-col gap-5 animate-in fade-in zoom-in-95 duration-300">
-        {/* Brand Header */}
-        <div className="flex flex-col items-center text-center">
-          <div className="w-16 h-16 rounded-2xl bg-white border border-border-clean flex items-center justify-center p-2 shadow-xs mb-3 ring-1 ring-border-strong/20">
-            <img
-              alt="Budhram Tour & Travels Official Logo"
-              className="w-full h-full object-contain"
-              src="https://lh3.googleusercontent.com/aida/AEtjO1WFLS27Jgil9OT1dtyBMdjMr5eRstz9UXlBMSLVBeSlN2pZsP22Eoi7ZCzd1oe-wVN4OW2zgckS2ZjJmVi_B972WlWH5nuqjDng7OMR549tXe45e4xrZAGO4IoEDrc_tiE96tCM0VQm5p8n-suEGU8L9HL-Sa-LF3gim-Rd1ruu7YK_YzbTPIo4W5xH1jLYo61q8VUO7Fi4ls0GkUOzOacm9wkxhTC6rv8a0pa-UyHfF88ieZHXA8chxsA"
-            />
-          </div>
-          <span className="font-headline text-[20px] font-extrabold text-charcoal-accent tracking-tight">
-            BUDHRAM TOUR & TRAVELS
-          </span>
-          <span className="text-[12px] text-outline uppercase tracking-wider font-semibold mt-0.5">
-            Super Admin & Operations Portal
-          </span>
-        </div>
-
-        {/* Mode Switcher */}
-        <div className="flex rounded-xl bg-surface-subtle p-1 border border-border-clean">
-          <button
-            type="button"
-            onClick={() => {
-              setIsRegisterMode(false);
-              setErrorMsg("");
-            }}
-            className={`flex-1 py-2 rounded-lg text-[13px] font-headline font-bold transition-all ${
-              !isRegisterMode
-                ? "bg-surface-card text-charcoal-accent shadow-xs"
-                : "text-outline hover:text-charcoal-accent"
-            }`}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setIsRegisterMode(true);
-              setErrorMsg("");
-            }}
-            className={`flex-1 py-2 rounded-lg text-[13px] font-headline font-bold transition-all ${
-              isRegisterMode
-                ? "bg-surface-card text-charcoal-accent shadow-xs"
-                : "text-outline hover:text-charcoal-accent"
-            }`}
-          >
-            Create Admin
-          </button>
-        </div>
-
-        {/* Operational Security Badge */}
-        <div className="p-2.5 rounded-xl bg-surface-subtle border border-border-clean flex items-center justify-between text-[12px]">
-          <div className="flex items-center gap-1.5 font-medium text-charcoal-accent">
-            <span className="w-2 h-2 rounded-full bg-status-verified animate-pulse"></span>
-            <span>Honest KM Meter Dispatch System</span>
-          </div>
-          <span className="font-bold text-secondary">DELHI NCR</span>
-        </div>
-
-        {/* Error Alert */}
-        {errorMsg && (
-          <div className="p-3.5 rounded-xl bg-status-alert-bg border border-red-200 text-status-alert text-[13px] flex items-center gap-2 animate-in fade-in">
-            <span className="material-symbols-outlined text-[18px]">error</span>
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          {isRegisterMode && (
+          <div className="relative z-10 flex items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400 text-slate-950 shadow-lg shadow-amber-950/20">
+              <CarFront aria-hidden="true" size={25} strokeWidth={2.2} />
+            </div>
             <div>
-              <label className="block text-[12px] font-headline font-bold text-on-surface uppercase tracking-wider mb-1.5">
-                Full Name
-              </label>
-              <div className="relative">
-                <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px]">
-                  person
-                </span>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Deepanshu Prajapati"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-border-clean bg-surface-subtle text-[14px] text-on-surface placeholder:text-outline focus:outline-none focus:border-charcoal-accent focus:bg-surface-card transition-all"
-                />
+              <p className="text-sm font-bold tracking-[0.12em]">BUDHRAM</p>
+              <p className="mt-0.5 text-[11px] font-medium tracking-[0.16em] text-slate-300">
+                TOUR &amp; TRAVELS
+              </p>
+            </div>
+          </div>
+
+          <div className="relative z-10 max-w-xl py-12">
+            <span className="inline-flex items-center gap-2 rounded-full border border-amber-200/20 bg-white/[0.06] px-3 py-1.5 text-xs font-semibold text-amber-100">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              Operations workspace
+            </span>
+            <h1 className="mt-6 text-4xl font-semibold leading-[1.12] tracking-tight xl:text-5xl">
+              Every journey,
+              <span className="block text-amber-300">beautifully organized.</span>
+            </h1>
+            <p className="mt-5 max-w-md text-sm leading-7 text-slate-300">
+              Manage guest enquiries, trip bookings, fleet operations and payment records from one secure place.
+            </p>
+
+            <div className="mt-9 grid max-w-md grid-cols-2 gap-3">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-4 backdrop-blur">
+                <MapPinned className="text-amber-300" size={19} aria-hidden="true" />
+                <p className="mt-3 text-sm font-semibold">Trip operations</p>
+                <p className="mt-1 text-xs text-slate-400">Routes, guests and dispatch</p>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-4 backdrop-blur">
+                <ShieldCheck className="text-emerald-300" size={19} aria-hidden="true" />
+                <p className="mt-3 text-sm font-semibold">Secure access</p>
+                <p className="mt-1 text-xs text-slate-400">Private admin workspace</p>
               </div>
             </div>
-          )}
-
-          <div>
-            <label className="block text-[12px] font-headline font-bold text-on-surface uppercase tracking-wider mb-1.5">
-              Admin Email
-            </label>
-            <div className="relative">
-              <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px]">
-                mail
-              </span>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@budhramtravels.com"
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-border-clean bg-surface-subtle text-[14px] text-on-surface placeholder:text-outline focus:outline-none focus:border-charcoal-accent focus:bg-surface-card transition-all"
-              />
-            </div>
           </div>
 
-          {isRegisterMode && (
-            <div>
-              <label className="block text-[12px] font-headline font-bold text-on-surface uppercase tracking-wider mb-1.5">
-                Contact Phone <span className="text-outline font-normal">(Optional)</span>
-              </label>
-              <div className="relative">
-                <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px]">
-                  call
-                </span>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+91 XXXXX XXXXX"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-border-clean bg-surface-subtle text-[14px] text-on-surface placeholder:text-outline focus:outline-none focus:border-charcoal-accent focus:bg-surface-card transition-all"
-                />
-              </div>
-            </div>
-          )}
-
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-[12px] font-headline font-bold text-on-surface uppercase tracking-wider">
-                Password {isRegisterMode && <span className="text-outline font-normal">(Min 8 chars)</span>}
-              </label>
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="text-[12px] text-secondary hover:underline font-medium flex items-center gap-1"
-              >
-                <span className="material-symbols-outlined text-[15px]">
-                  {showPassword ? "visibility_off" : "visibility"}
-                </span>
-                <span>{showPassword ? "Hide" : "Show"}</span>
-              </button>
-            </div>
-            <div className="relative">
-              <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px]">
-                lock
-              </span>
-              <input
-                type={showPassword ? "text" : "password"}
-                required
-                minLength={isRegisterMode ? 8 : undefined}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••••••"
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-border-clean bg-surface-subtle text-[14px] text-on-surface placeholder:text-outline focus:outline-none focus:border-charcoal-accent focus:bg-surface-card transition-all"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full mt-2 py-3 rounded-xl bg-charcoal-accent text-white font-headline text-[14px] font-bold shadow-md hover:bg-slate-800 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-          >
-            {isLoading ? (
-              <>
-                <span className="material-symbols-outlined text-[18px] animate-spin">
-                  progress_activity
-                </span>
-                <span>{isRegisterMode ? "Creating Admin..." : "Authenticating..."}</span>
-              </>
-            ) : isRegisterMode ? (
-              <>
-                <span>Create Admin Account</span>
-                <span className="material-symbols-outlined text-[18px]">person_add</span>
-              </>
-            ) : (
-              <>
-                <span>Secure Admin Login</span>
-                <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-              </>
-            )}
-          </button>
-        </form>
-
-        {/* Toggle prompt at bottom */}
-        <div className="text-center pt-3 border-t border-border-clean">
-          <p className="text-[12px] text-outline">
-            {isRegisterMode ? (
-              <>
-                Already registered?{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsRegisterMode(false);
-                    setErrorMsg("");
-                  }}
-                  className="text-secondary font-bold hover:underline"
-                >
-                  Sign In to Dashboard
-                </button>
-              </>
-            ) : (
-              <>
-                Need to create an admin account?{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsRegisterMode(true);
-                    setErrorMsg("");
-                  }}
-                  className="text-secondary font-bold hover:underline"
-                >
-                  Create Admin
-                </button>
-              </>
-            )}
+          <p className="relative z-10 text-xs text-slate-400">
+            © {new Date().getFullYear()} Budhram Tour &amp; Travels
           </p>
-        </div>
+        </section>
+
+        <section className="flex items-center justify-center px-6 py-10 sm:px-10 lg:px-12">
+          <div className="w-full max-w-md">
+            <div className="mb-9 flex items-center gap-3 lg:hidden">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-950 text-amber-300">
+                <CarFront size={23} aria-hidden="true" />
+              </div>
+              <div>
+                <p className="text-sm font-extrabold tracking-[0.1em] text-slate-900">BUDHRAM</p>
+                <p className="text-[10px] font-semibold tracking-[0.14em] text-slate-500">
+                  TOUR &amp; TRAVELS
+                </p>
+              </div>
+            </div>
+
+            <div className="mb-7">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-700">
+                Admin workspace
+              </p>
+              <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
+                {isRegisterMode ? "Create your account" : "Welcome back"}
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-slate-500">
+                {isRegisterMode
+                  ? "Set up the first administrator account to get started."
+                  : "Sign in to manage bookings, enquiries and daily operations."}
+              </p>
+            </div>
+
+            {registrationOpen && (
+              <div className="mb-6 flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                <button
+                  type="button"
+                  onClick={() => switchMode(false)}
+                  className={`flex-1 rounded-lg px-3 py-2.5 text-sm font-semibold transition ${
+                    !isRegisterMode
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  Sign in
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchMode(true)}
+                  className={`flex-1 rounded-lg px-3 py-2.5 text-sm font-semibold transition ${
+                    isRegisterMode
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  Create account
+                </button>
+              </div>
+            )}
+
+            {errorMsg && (
+              <div
+                role="alert"
+                className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+              >
+                {errorMsg}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {isRegisterMode && (
+                <>
+                  <label className="block">
+                    <span className="mb-1.5 block text-sm font-semibold text-slate-700">Full name</span>
+                    <span className="relative block">
+                      <UserRound
+                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                        size={18}
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="text"
+                        required
+                        autoComplete="name"
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                        placeholder="Your name"
+                        className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10"
+                      />
+                    </span>
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1.5 block text-sm font-semibold text-slate-700">
+                      Phone <span className="font-normal text-slate-400">· optional</span>
+                    </span>
+                    <input
+                      type="tel"
+                      autoComplete="tel"
+                      value={phone}
+                      onChange={(event) => setPhone(event.target.value)}
+                      placeholder="+91 00000 00000"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10"
+                    />
+                  </label>
+                </>
+              )}
+
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold text-slate-700">Email address</span>
+                <span className="relative block">
+                  <Mail
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                    size={18}
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="you@company.com"
+                    className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10"
+                  />
+                </span>
+              </label>
+
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold text-slate-700">Password</span>
+                <span className="relative block">
+                  <KeyRound
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                    size={18}
+                    aria-hidden="true"
+                  />
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    minLength={isRegisterMode ? 8 : undefined}
+                    autoComplete={isRegisterMode ? "new-password" : "current-password"}
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder={isRegisterMode ? "At least 8 characters" : "Enter your password"}
+                    className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-11 pr-12 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-700"
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </span>
+              </label>
+
+              <button
+                type="submit"
+                disabled={isLoading || (isRegisterMode && !registrationOpen)}
+                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-slate-900/10 transition hover:bg-slate-800 focus:outline-none focus:ring-4 focus:ring-slate-900/15 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isLoading ? (
+                  <>
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                    {isRegisterMode ? "Creating account..." : "Signing in..."}
+                  </>
+                ) : (
+                  <>
+                    {isRegisterMode ? "Create administrator account" : "Sign in securely"}
+                    {isRegisterMode ? (
+                      <CheckCircle2 size={17} aria-hidden="true" />
+                    ) : (
+                      <ArrowRight size={17} aria-hidden="true" />
+                    )}
+                  </>
+                )}
+              </button>
+            </form>
+
+            {!registrationOpen && (
+              <p className="mt-5 text-center text-xs leading-5 text-slate-500">
+                New administrator accounts can only be created by a signed-in administrator.
+              </p>
+            )}
+
+            <p className="mt-8 text-center text-xs text-slate-400">
+              Protected access · Budhram Tour &amp; Travels
+            </p>
+          </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

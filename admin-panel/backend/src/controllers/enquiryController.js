@@ -1,15 +1,79 @@
 const prisma = require("../config/db");
 const { sendAdminWhatsAppNotification } = require("../services/whatsappService");
 
+const leadStatuses = new Set([
+  "NEW",
+  "CONTACTED",
+  "FOLLOW_UP",
+  "QUOTE_SENT",
+  "CONFIRMED",
+  "CANCELLED",
+  "COMPLETED",
+]);
+const legacyLeadStatusMap = {
+  CONVERTED: "CONFIRMED",
+  CLOSED: "CANCELLED",
+  RESOLVED: "COMPLETED",
+};
+const leadStatusFilterAliases = {
+  CONFIRMED: ["CONFIRMED", "CONVERTED"],
+  CANCELLED: ["CANCELLED", "CLOSED"],
+  COMPLETED: ["COMPLETED", "RESOLVED"],
+};
+
+function parseDateFilter(value, field) {
+  if (value === undefined) return { date: null };
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return { error: `${field} must be a date in YYYY-MM-DD format` };
+  }
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+    return { error: `${field} must be a valid calendar date` };
+  }
+
+  return { date };
+}
+
 // GET /api/enquiries, /api/inquiries, /api/leads
 async function getEnquiries(req, res, next) {
   try {
-    const search = req.query.search || "";
-    const status = req.query.status || "";
+    const search = typeof req.query.search === "string" ? req.query.search : "";
+    const status = typeof req.query.status === "string" ? req.query.status : "";
+    if (req.query.search !== undefined && typeof req.query.search !== "string") {
+      return res.status(400).json({ success: false, error: "search must be a string" });
+    }
+    if (req.query.status !== undefined && typeof req.query.status !== "string") {
+      return res.status(400).json({ success: false, error: "status must be a string" });
+    }
+    if (status && status !== "ALL" && !leadStatuses.has(status) && !legacyLeadStatusMap[status]) {
+      return res.status(400).json({ success: false, error: "Unsupported lead status filter" });
+    }
+
+    const from = parseDateFilter(req.query.from, "from");
+    const to = parseDateFilter(req.query.to, "to");
+    if (from.error) return res.status(400).json({ success: false, error: from.error });
+    if (to.error) return res.status(400).json({ success: false, error: to.error });
+    if (from.date && to.date && from.date > to.date) {
+      return res.status(400).json({ success: false, error: "from must be on or before to" });
+    }
 
     const where = {};
     if (status && status !== "ALL") {
-      where.status = status;
+      const canonicalStatus = legacyLeadStatusMap[status] || status;
+      where.status = {
+        in: leadStatusFilterAliases[canonicalStatus] || [canonicalStatus],
+      };
+    }
+
+    if (from.date || to.date) {
+      where.createdAt = {};
+      if (from.date) where.createdAt.gte = from.date;
+      if (to.date) {
+        const toExclusive = new Date(to.date);
+        toExclusive.setUTCDate(toExclusive.getUTCDate() + 1);
+        where.createdAt.lt = toExclusive;
+      }
     }
 
     if (search) {
@@ -75,9 +139,57 @@ async function createEnquiry(req, res, next) {
       return res.status(400).json({ success: false, error: "Please provide a valid contact number" });
     }
 
+    if (name.trim().length > 120 || phone.trim().length > 40) {
+      return res.status(400).json({ success: false, error: "Name or phone number is too long" });
+    }
+
+    const optionalTextLimits = {
+      email: 254,
+      subject: 160,
+      service: 160,
+      message: 2000,
+      travelDate: 80,
+      pickupLocation: 160,
+      pickup: 160,
+      destination: 160,
+      destinationCircuit: 160,
+      vehicleChoice: 120,
+      vehicle: 120,
+      source: 40,
+    };
+    for (const [field, maxLength] of Object.entries(optionalTextLimits)) {
+      const value = req.body[field];
+      if (value !== undefined && value !== null && typeof value !== "string") {
+        return res.status(400).json({ success: false, error: `${field} must be a string` });
+      }
+      if (typeof value === "string" && value.trim().length > maxLength) {
+        return res.status(400).json({ success: false, error: `${field} is too long` });
+      }
+    }
+
+    for (const field of ["passengers", "persons", "budget", "estimatedFare"]) {
+      const value = req.body[field];
+      if (
+        value !== undefined &&
+        value !== null &&
+        typeof value !== "string" &&
+        typeof value !== "number"
+      ) {
+        return res.status(400).json({ success: false, error: `${field} must be text or a number` });
+      }
+      if (value !== undefined && value !== null && String(value).trim().length > 80) {
+        return res.status(400).json({ success: false, error: `${field} is too long` });
+      }
+    }
+
     const cleanPhone = phone.replace(/[\s\-\(\)\+]/g, "");
-    if (cleanPhone.length < 10) {
+    if (!/^\d{10,15}$/.test(cleanPhone)) {
       return res.status(400).json({ success: false, error: "Please enter a valid 10-digit phone number" });
+    }
+
+    const sanitizedEmail = email ? email.trim().toLowerCase() : null;
+    if (sanitizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sanitizedEmail)) {
+      return res.status(400).json({ success: false, error: "Please enter a valid email address" });
     }
 
     const rawSubject = (subject || service || destination || destinationCircuit || "Himalayan Tour Inquiry").trim();
@@ -86,23 +198,30 @@ async function createEnquiry(req, res, next) {
     const resolvedPassengers = String(passengers || persons || "1").trim();
     const resolvedVehicle = (vehicleChoice || vehicle || "Force Tempo Traveller").trim();
     const sanitizedName = name.trim().replace(/[<>]/g, "");
-    const sanitizedEmail = email ? email.trim().toLowerCase() : null;
     let sanitizedMessage = message ? String(message).trim() : "";
-    const resolvedSource = source || "WEBSITE_FORM";
+    const resolvedSource = source && source.trim() ? source.trim() : "WEBSITE_FORM";
 
     let validTravelDate = null;
-    if (travelDate && typeof travelDate === "string") {
+    if (travelDate) {
       const parsed = Date.parse(travelDate);
-      if (!isNaN(parsed)) {
-        validTravelDate = new Date(parsed);
-      } else {
-        sanitizedMessage = sanitizedMessage
-          ? `${sanitizedMessage} (Requested Date: ${travelDate})`
-          : `Requested Date: ${travelDate}`;
+      if (isNaN(parsed)) {
+        return res.status(400).json({ success: false, error: "Please enter a valid travel date" });
       }
+      validTravelDate = new Date(parsed);
     }
     if (budget) {
       sanitizedMessage = sanitizedMessage ? `${sanitizedMessage} | Budget: ₹${budget}` : `Budget: ₹${budget}`;
+    }
+    if (sanitizedMessage.length > 2100) {
+      return res.status(400).json({ success: false, error: "Message is too long" });
+    }
+
+    const parsedEstimatedFare =
+      estimatedFare === undefined || estimatedFare === null || estimatedFare === ""
+        ? null
+        : Number(estimatedFare);
+    if (parsedEstimatedFare !== null && (!Number.isFinite(parsedEstimatedFare) || parsedEstimatedFare < 0)) {
+      return res.status(400).json({ success: false, error: "Estimated fare must be a valid non-negative number" });
     }
 
     // Duplicate check within 60s
@@ -120,16 +239,7 @@ async function createEnquiry(req, res, next) {
         message: "Your inquiry has been received successfully",
         inquiryId: recentEnquiry.id,
         crmStatus: "SUCCESS",
-        whatsappStatus: recentEnquiry.whatsappStatus || "SENT",
-        data: {
-          inquiryId: recentEnquiry.id,
-          leadId: recentEnquiry.id,
-          status: recentEnquiry.status,
-          customerName: recentEnquiry.name,
-          phone: recentEnquiry.phone,
-          subject: recentEnquiry.subject || recentEnquiry.destinationCircuit,
-        },
-        enquiry: recentEnquiry,
+        whatsappStatus: recentEnquiry.whatsappStatus || "PENDING",
       });
     }
 
@@ -181,7 +291,7 @@ async function createEnquiry(req, res, next) {
         passengers: resolvedPassengers,
         vehicleChoice: resolvedVehicle,
         message: sanitizedMessage || null,
-        estimatedFare: estimatedFare ? Number(estimatedFare) : null,
+        estimatedFare: parsedEstimatedFare,
         status: "NEW",
         crmStatus: "SUCCESS",
         whatsappStatus: "PENDING",
@@ -189,16 +299,22 @@ async function createEnquiry(req, res, next) {
       },
     });
 
-    await prisma.systemNotification.create({
-      data: {
-        title: `New Inquiry: ${inquiryId}`,
-        message: `${sanitizedName} requested ${rawSubject} (${phone.trim()})`,
-        type: "ENQUIRY",
-        link: "/enquiries",
-      },
-    });
+    let notificationStatus = "SENT";
+    try {
+      await prisma.systemNotification.create({
+        data: {
+          title: `New Inquiry: ${inquiryId}`,
+          message: `${sanitizedName} requested ${rawSubject} (${phone.trim()})`,
+          type: "ENQUIRY",
+          link: "/enquiries",
+        },
+      });
+    } catch (notificationError) {
+      notificationStatus = "FAILED";
+      console.error("[Enquiry Notification Error]:", notificationError.message);
+    }
 
-    // Dispatch WhatsApp Notification (Non-blocking / Background safe)
+    // Send WhatsApp notification separately from enquiry persistence.
     let whatsappStatus = "FAILED";
     try {
       const waResult = await sendAdminWhatsAppNotification({
@@ -218,18 +334,19 @@ async function createEnquiry(req, res, next) {
         createdAt: enquiry.createdAt,
       });
 
-      whatsappStatus = waResult.status === "SENT" ? "SENT" : "FAILED";
+      whatsappStatus = waResult.status || "FAILED";
+    } catch (waErr) {
+      console.error("[WhatsApp Integration Catch]:", waErr.message);
+      whatsappStatus = "FAILED";
+    }
+
+    try {
       await prisma.enquiry.update({
         where: { id: enquiry.id },
         data: { whatsappStatus },
       });
-    } catch (waErr) {
-      console.error("[WhatsApp Integration Catch]:", waErr.message);
-      whatsappStatus = "FAILED";
-      await prisma.enquiry.update({
-        where: { id: enquiry.id },
-        data: { whatsappStatus: "FAILED" },
-      });
+    } catch (statusError) {
+      console.error("[Enquiry WhatsApp Status Update Error]:", statusError.message);
     }
 
     return res.status(201).json({
@@ -237,6 +354,7 @@ async function createEnquiry(req, res, next) {
       message: "Inquiry submitted successfully",
       inquiryId: enquiry.id,
       crmStatus: "SUCCESS",
+      notificationStatus,
       whatsappStatus,
       data: {
         inquiryId: enquiry.id,
@@ -287,8 +405,26 @@ async function updateEnquiry(req, res, next) {
     }
 
     const data = {};
-    if (status !== undefined) data.status = status;
-    if (internalNotes !== undefined) data.internalNotes = internalNotes;
+    if (status !== undefined) {
+      if (typeof status !== "string") {
+        return res.status(400).json({ success: false, error: "status must be a string" });
+      }
+      const normalizedStatus = status.trim().toUpperCase();
+      const canonicalStatus = legacyLeadStatusMap[normalizedStatus] || normalizedStatus;
+      if (!leadStatuses.has(canonicalStatus)) {
+        return res.status(400).json({ success: false, error: "Unsupported lead status" });
+      }
+      data.status = canonicalStatus;
+    }
+    if (internalNotes !== undefined) {
+      if (typeof internalNotes !== "string" || internalNotes.length > 5000) {
+        return res.status(400).json({
+          success: false,
+          error: "internalNotes must be text no longer than 5000 characters",
+        });
+      }
+      data.internalNotes = internalNotes;
+    }
 
     if (retryWhatsApp) {
       const waRes = await sendAdminWhatsAppNotification({
@@ -304,7 +440,7 @@ async function updateEnquiry(req, res, next) {
         createdAt: existing.createdAt,
       });
 
-      data.whatsappStatus = waRes.status === "SENT" ? "SENT" : "FAILED";
+      data.whatsappStatus = waRes.status || "FAILED";
     }
 
     const updated = await prisma.enquiry.update({

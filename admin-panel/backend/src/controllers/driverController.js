@@ -10,7 +10,26 @@ async function getDrivers(req, res, next) {
       },
     });
 
-    return res.status(200).json({ success: true, drivers });
+    const responseDrivers = req.admin
+      ? drivers
+      : drivers.map((driver) => ({
+          id: driver.id,
+          name: driver.name,
+          experienceYears: driver.experienceYears,
+          certifiedPasses: driver.certifiedPasses,
+          status: driver.status,
+          rating: driver.rating,
+          photoUrl: driver.photoUrl,
+          vehicles: driver.vehicles.map((vehicle) => ({
+            id: vehicle.id,
+            name: vehicle.name,
+            tier: vehicle.tier,
+            seatingCapacity: vehicle.seatingCapacity,
+            imageUrl: vehicle.imageUrl,
+          })),
+        }));
+
+    return res.status(200).json({ success: true, drivers: responseDrivers });
   } catch (error) {
     next(error);
   }

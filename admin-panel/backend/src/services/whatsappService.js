@@ -56,12 +56,10 @@ async function sendAdminWhatsAppNotification(inquiry) {
     token.includes("your_meta") ||
     phoneNumberId.includes("your_phone")
   ) {
-    console.log(
-      `[WhatsApp Alert - SIMULATION MODE] (No live Meta API token configured in .env)\nAlert recipient: +${cleanAdminNumber}\nMessage:\n${messageBody}\n`
-    );
+    console.warn("[WhatsApp Alert] Credentials are not configured; no message was sent.");
     return {
       success: false,
-      status: "FAILED",
+      status: "NOT_CONFIGURED",
       error: "WhatsApp Cloud API credentials not configured in .env",
     };
   }
@@ -89,7 +87,7 @@ async function sendAdminWhatsAppNotification(inquiry) {
     const data = await response.json();
 
     if (response.ok && data.messages?.[0]?.id) {
-      console.log(`[WhatsApp Alert SUCCESS] Dispatched to +${cleanAdminNumber}, ID: ${data.messages[0].id}`);
+      console.log("[WhatsApp Alert] Message sent.");
       return {
         success: true,
         status: "SENT",
@@ -97,7 +95,7 @@ async function sendAdminWhatsAppNotification(inquiry) {
       };
     } else {
       const errorMsg = data.error?.message || "WhatsApp Meta API returned an error";
-      console.warn(`[WhatsApp Alert FAILED]:`, errorMsg);
+      console.warn("[WhatsApp Alert] Meta API rejected the notification.");
       return {
         success: false,
         status: "FAILED",

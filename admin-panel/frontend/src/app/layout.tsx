@@ -3,12 +3,9 @@ import "./globals.css";
 import { ToastProvider } from "@/components/ui/Toast";
 
 export const metadata: Metadata = {
-  title: "Budhram Tour & Travels CMS - Super Admin Portal",
+  title: "Budhram | Operations Portal",
   description:
-    "Executive Fleet Command, KM Odometer Billing & CMS Dispatch Dashboard for Budhram Tour And Travels.",
-  icons: {
-    icon: "https://lh3.googleusercontent.com/aida/AEtjO1WFLS27Jgil9OT1dtyBMdjMr5eRstz9UXlBMSLVBeSlN2pZsP22Eoi7ZCzd1oe-wVN4OW2zgckS2ZjJmVi_B972WlWH5nuqjDng7OMR549tXe45e4xrZAGO4IoEDrc_tiE96tCM0VQm5p8n-suEGU8L9HL-Sa-LF3gim-Rd1ruu7YK_YzbTPIo4W5xH1jLYo61q8VUO7Fi4ls0GkUOzOacm9wkxhTC6rv8a0pa-UyHfF88ieZHXA8chxsA",
-  },
+    "Secure operations workspace for Budhram Tour & Travels bookings, fleet, enquiries and payments.",
 };
 
 export default function RootLayout({

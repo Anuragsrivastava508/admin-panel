@@ -5,12 +5,20 @@ import { formatDate } from "@/lib/utils";
 import { useToast } from "@/components/ui/Toast";
 import { ConfirmationModal } from "@/components/ui/ConfirmationModal";
 
+const testimonialStatuses = [
+  { value: "PENDING", label: "Pending" },
+  { value: "APPROVED", label: "Approved" },
+  { value: "REJECTED", label: "Rejected" },
+  { value: "HIDDEN", label: "Hidden" },
+];
+
 export function TestimonialsManager() {
   const { showToast } = useToast();
 
   const [testimonials, setTestimonials] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [editingTestimonial, setEditingTestimonial] = useState<any | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -21,12 +29,13 @@ export function TestimonialsManager() {
   const [rating, setRating] = useState("5");
   const [vehicleUsed, setVehicleUsed] = useState("");
   const [content, setContent] = useState("");
+  const [reviewDate, setReviewDate] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fetchTestimonials = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/testimonials");
+      const res = await fetch("/api/admin/testimonials");
       if (res.ok) {
         const data = await res.json();
         setTestimonials(data.testimonials || []);
@@ -42,8 +51,7 @@ export function TestimonialsManager() {
     fetchTestimonials();
   }, []);
 
-  const handleToggleStatus = async (item: any) => {
-    const nextStatus = item.status === "APPROVED" ? "HIDDEN" : "APPROVED";
+  const handleUpdateStatus = async (item: any, nextStatus: string) => {
     try {
       const res = await fetch(`/api/testimonials/${item.id}`, {
         method: "PATCH",
@@ -53,6 +61,8 @@ export function TestimonialsManager() {
       if (res.ok) {
         showToast("Status Updated", `Review marked as ${nextStatus}`, "success");
         fetchTestimonials();
+      } else {
+        showToast("Error", "Could not update review status", "error");
       }
     } catch {
       showToast("Error", "Could not update status", "error");
@@ -75,36 +85,75 @@ export function TestimonialsManager() {
     }
   };
 
-  const handleCreateSubmit = async (e: React.FormEvent) => {
+  const openAddForm = () => {
+    setEditingTestimonial(null);
+    setCustomerName("");
+    setLocation("");
+    setCircuit("");
+    setRating("5");
+    setVehicleUsed("");
+    setContent("");
+    setReviewDate("");
+    setIsAddOpen(true);
+  };
+
+  const openEditForm = (item: any) => {
+    setEditingTestimonial(item);
+    setCustomerName(item.customerName || "");
+    setLocation(item.location || "");
+    setCircuit(item.circuit || "");
+    setRating(String(item.rating || 5));
+    setVehicleUsed(item.vehicleUsed || "");
+    setContent(item.content || "");
+    setReviewDate(item.reviewDate ? new Date(item.reviewDate).toISOString().slice(0, 10) : "");
+    setIsAddOpen(true);
+  };
+
+  const closeForm = () => {
+    setIsAddOpen(false);
+    setEditingTestimonial(null);
+  };
+
+  const handleSaveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName || !content) return;
     setIsSubmitting(true);
 
     try {
-      const res = await fetch("/api/testimonials", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customerName,
-          location,
-          circuit,
-          rating: Number(rating),
-          vehicleUsed,
-          content,
-          featured: true,
-          status: "APPROVED",
-        }),
-      });
+      const res = await fetch(
+        editingTestimonial ? `/api/testimonials/${editingTestimonial.id}` : "/api/testimonials",
+        {
+          method: editingTestimonial ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            customerName,
+            location,
+            circuit,
+            rating: Number(rating),
+            vehicleUsed,
+            content,
+            ...(reviewDate ? { reviewDate } : {}),
+            ...(editingTestimonial
+              ? { featured: editingTestimonial.featured, status: editingTestimonial.status }
+              : { featured: true, status: "APPROVED" }),
+          }),
+        }
+      );
 
       if (!res.ok) {
-        showToast("Error", "Could not save review", "error");
+        const error = await res.json();
+        showToast("Error", error.error || "Could not save testimonial", "error");
         setIsSubmitting(false);
         return;
       }
 
-      showToast("Review Added", "Testimonial published to public website", "success");
+      showToast(
+        "Testimonial saved",
+        editingTestimonial ? "Review details updated." : "The testimonial was added to the review list.",
+        "success"
+      );
       setIsSubmitting(false);
-      setIsAddOpen(false);
+      closeForm();
       setCustomerName("");
       setContent("");
       fetchTestimonials();
@@ -155,7 +204,7 @@ export function TestimonialsManager() {
             </span>
           </div>
           <p className="text-[13px] text-outline mt-1">
-            Approve, manage and highlight customer testimonials displayed on budhramtravels.com.
+            Moderate testimonial records. Only approved reviews are returned by the public API; the static public website is not connected yet.
           </p>
         </div>
 
@@ -171,7 +220,7 @@ export function TestimonialsManager() {
           </a>
           <button
             type="button"
-            onClick={() => setIsAddOpen(true)}
+            onClick={openAddForm}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-charcoal-accent text-white font-headline text-[13px] font-bold hover:bg-slate-800 transition-all shadow-sm"
           >
             <span className="material-symbols-outlined text-[18px]">add_comment</span>
@@ -237,16 +286,29 @@ export function TestimonialsManager() {
 
             <div className="pt-3 border-t border-border-clean flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleToggleStatus(t)}
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-headline font-bold border ${
+                <select
+                  aria-label={`Moderation status for ${t.customerName}`}
+                  value={t.status}
+                  onChange={(event) => handleUpdateStatus(t, event.target.value)}
+                  className={`px-2 py-1 rounded-full text-[10px] font-headline font-bold border ${
                     t.status === "APPROVED"
                       ? "bg-status-verified-bg text-status-verified border-status-verified/20"
                       : "bg-slate-100 text-slate-600 border-slate-200"
                   }`}
                 >
-                  {t.status}
+                  {testimonialStatuses.map((status) => (
+                    <option key={status.value} value={status.value}>
+                      {status.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => openEditForm(t)}
+                  className="p-1 rounded hover:bg-surface-subtle text-outline hover:text-charcoal-accent transition-colors"
+                  title="Edit Testimonial"
+                >
+                  <span className="material-symbols-outlined text-[17px]">edit</span>
                 </button>
                 <button
                   type="button"
@@ -274,24 +336,24 @@ export function TestimonialsManager() {
       </div>
       )}
 
-      {/* Add Review Modal */}
+      {/* Add / Edit Review Modal */}
       {isAddOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-charcoal-accent/60 backdrop-blur-xs animate-in fade-in duration-200">
           <div className="bg-surface-card rounded-2xl border border-border-clean shadow-2xl max-w-md w-full p-6 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-3 border-b border-border-clean">
               <h3 className="font-headline text-[17px] font-bold text-charcoal-accent">
-                Add Customer Review
+                {editingTestimonial ? "Edit Customer Review" : "Add Customer Review"}
               </h3>
               <button
                 type="button"
-                onClick={() => setIsAddOpen(false)}
+                onClick={closeForm}
                 className="p-1 rounded-lg text-outline hover:bg-surface-subtle"
               >
                 <span className="material-symbols-outlined text-[20px]">close</span>
               </button>
             </div>
 
-            <form onSubmit={handleCreateSubmit} className="mt-4 flex flex-col gap-4 text-[13px]">
+            <form onSubmit={handleSaveSubmit} className="mt-4 flex flex-col gap-4 text-[13px]">
               <div>
                 <label className="block text-[11px] font-headline font-bold uppercase text-outline mb-1">
                   Customer Name *
@@ -299,6 +361,7 @@ export function TestimonialsManager() {
                 <input
                   type="text"
                   required
+                  maxLength={120}
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   placeholder="e.g. Kunal Malhotra"
@@ -313,6 +376,7 @@ export function TestimonialsManager() {
                   </label>
                   <input
                     type="text"
+                    maxLength={160}
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-border-clean bg-surface-subtle text-on-surface"
@@ -330,6 +394,8 @@ export function TestimonialsManager() {
                     <option value="5">★★★★★ 5 Stars</option>
                     <option value="4">★★★★☆ 4 Stars</option>
                     <option value="3">★★★☆☆ 3 Stars</option>
+                    <option value="2">★★☆☆☆ 2 Stars</option>
+                    <option value="1">★☆☆☆☆ 1 Star</option>
                   </select>
                 </div>
               </div>
@@ -340,11 +406,38 @@ export function TestimonialsManager() {
                 </label>
                 <input
                   type="text"
+                  maxLength={160}
                   value={circuit}
                   onChange={(e) => setCircuit(e.target.value)}
                   placeholder="e.g. Delhi to Manali - Atal Tunnel"
                   className="w-full px-3 py-2 rounded-xl border border-border-clean bg-surface-subtle text-on-surface"
                 />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-headline font-bold uppercase text-outline mb-1">
+                    Vehicle Used
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={vehicleUsed}
+                    onChange={(e) => setVehicleUsed(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-border-clean bg-surface-subtle text-on-surface"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-headline font-bold uppercase text-outline mb-1">
+                    Review Date
+                  </label>
+                  <input
+                    type="date"
+                    value={reviewDate}
+                    onChange={(e) => setReviewDate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-border-clean bg-surface-subtle text-on-surface"
+                  />
+                </div>
               </div>
 
               <div>
@@ -354,6 +447,7 @@ export function TestimonialsManager() {
                 <textarea
                   rows={3}
                   required
+                  maxLength={5000}
                   value={content}
                   onChange={(e) => setContent(e.target.value)}
                   placeholder="Share feedback on pushback comfort, mountain driver skill, and honest KM billing..."
@@ -364,7 +458,7 @@ export function TestimonialsManager() {
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-border-clean">
                 <button
                   type="button"
-                  onClick={() => setIsAddOpen(false)}
+                  onClick={closeForm}
                   className="px-4 py-2 rounded-xl border border-border-clean text-outline hover:text-charcoal-accent font-headline text-[13px] font-semibold"
                 >
                   Cancel
@@ -379,7 +473,7 @@ export function TestimonialsManager() {
                       progress_activity
                     </span>
                   )}
-                  <span>Publish Review</span>
+                  <span>{isSubmitting ? "Saving..." : editingTestimonial ? "Save Changes" : "Add Review"}</span>
                 </button>
               </div>
             </form>

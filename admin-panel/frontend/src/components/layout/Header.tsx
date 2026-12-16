@@ -76,7 +76,15 @@ export function Header({
 
   const markNotificationRead = async (id: string) => {
     try {
-      await fetch(`/api/notifications/${id}`, { method: "PATCH" });
+      const notification = notifications.find((item) => item.id === id);
+      if (!notification || notification.read) return;
+
+      const response = await fetch(`/api/notifications/${id}`, { method: "PATCH" });
+      if (!response.ok) {
+        showToast("Could not update notification", "Please try again.", "error");
+        return;
+      }
+
       setNotifications((prev) =>
         prev.map((n) => (n.id === id ? { ...n, read: true } : n))
       );
@@ -106,7 +114,7 @@ export function Header({
 
   return (
     <header className="fixed top-0 left-0 lg:left-64 right-0 h-16 bg-surface-card/95 backdrop-blur-md border-b border-border-clean z-40 flex items-center justify-between px-4 lg:px-6 shadow-[0_1px_2px_-1px_rgba(15,23,42,0.03)]">
-      {/* Left side: Hamburger on mobile + Dispatch Status Pill */}
+      {/* Left side: Navigation and workspace label */}
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -117,16 +125,9 @@ export function Header({
           <span className="material-symbols-outlined text-[24px]">menu</span>
         </button>
 
-        <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-verified-bg text-status-verified font-headline text-[12px] font-bold border border-status-verified/20">
-          <span className="w-1.5 h-1.5 rounded-full bg-status-verified animate-pulse"></span>
-          <span>KM Meter Dispatch Live</span>
-        </div>
-
-        <div className="hidden xl:flex items-center gap-1.5 text-on-surface-variant font-headline text-[12px]">
-          <span className="material-symbols-outlined text-[16px] text-secondary">
-            support_agent
-          </span>
-          <span>24/7 Dispatch Desk</span>
+        <div className="hidden sm:flex items-center gap-1.5 rounded-full border border-border-clean bg-surface-subtle px-3 py-1.5 font-headline text-[12px] font-semibold text-on-surface-variant">
+          <span className="material-symbols-outlined text-[16px] text-secondary">dashboard</span>
+          <span>Operations workspace</span>
         </div>
       </div>
 
@@ -143,7 +144,7 @@ export function Header({
               setSearchVal(e.target.value);
               if (onSearchChange) onSearchChange(e.target.value);
             }}
-            placeholder="Search booking PNR, customer, circuit..."
+            placeholder="Search recent inquiries..."
             className="w-full pl-9 pr-8 py-1.5 text-[13px] rounded-xl border border-border-clean bg-surface-subtle text-on-surface placeholder:text-outline focus:outline-none focus:border-charcoal-accent focus:bg-surface-card transition-all"
           />
           {searchVal && (
@@ -267,7 +268,12 @@ export function Header({
             className="flex items-center gap-2 pl-1 group cursor-pointer"
           >
             <div className="w-8 h-8 rounded-full bg-charcoal-accent text-white flex items-center justify-center font-headline text-[13px] font-bold shadow-xs ring-1 ring-border-strong/20">
-              DP
+              {adminName
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((part) => part[0]?.toUpperCase())
+                .join("") || "AD"}
             </div>
             <div className="hidden sm:flex flex-col text-left leading-tight">
               <span className="font-headline text-[13px] font-bold text-charcoal-accent group-hover:text-secondary transition-colors">
@@ -290,7 +296,7 @@ export function Header({
                   {adminEmail || "Not set"}
                 </p>
                 <span className="inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-status-verified-bg text-status-verified">
-                  SUPER ADMIN
+                  {adminRole.toUpperCase()}
                 </span>
               </div>
               <div className="pt-1">

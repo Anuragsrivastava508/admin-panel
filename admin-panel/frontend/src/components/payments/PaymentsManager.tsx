@@ -30,9 +30,16 @@ export function PaymentsManager() {
       if (res.ok) {
         const data = await res.json();
         setPayments(data.payments || []);
+      } else {
+        const data = await res.json();
+        showToast("Could not load payments", data.error || "Please try again.", "error");
       }
-    } catch {
-      showToast("Error", "Could not load payments", "error");
+    } catch (error) {
+      showToast(
+        "Could not load payments",
+        error instanceof Error ? error.message : "The payment service is unavailable.",
+        "error"
+      );
     } finally {
       setIsLoading(false);
     }
@@ -43,10 +50,16 @@ export function PaymentsManager() {
       const res = await fetch("/api/bookings?limit=100");
       if (res.ok) {
         const data = await res.json();
-        setBookings(data.bookings || []);
+        setBookings((data.bookings || []).filter((booking: any) => Number(booking.balanceDue) > 0));
+      } else {
+        showToast("Could not load bookings", "Payment options are temporarily unavailable.", "error");
       }
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      showToast(
+        "Could not load bookings",
+        error instanceof Error ? error.message : "The booking service is unavailable.",
+        "error"
+      );
     }
   };
 
@@ -72,9 +85,10 @@ export function PaymentsManager() {
           referenceNote,
         }),
       });
+      const data = await res.json();
 
       if (!res.ok) {
-        showToast("Error", "Could not record payment", "error");
+        showToast("Payment not recorded", data.error || "Please check the booking and amount.", "error");
         setIsSubmitting(false);
         return;
       }
@@ -92,7 +106,16 @@ export function PaymentsManager() {
     }
   };
 
-  const totalCollected = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
+  const monthStart = new Date();
+  monthStart.setDate(1);
+  monthStart.setHours(0, 0, 0, 0);
+  const paidPayments = payments.filter((payment) => payment.paymentStatus === "PAID");
+  const totalCollected = paidPayments
+    .filter((payment) => new Date(payment.paymentDate) >= monthStart)
+    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const needsReview = payments.filter(
+    (payment) => payment.paymentStatus === "PENDING" || payment.paymentStatus === "FAILED"
+  ).length;
 
   return (
     <div className="flex flex-col gap-6">
@@ -131,7 +154,7 @@ export function PaymentsManager() {
           <span className="font-headline text-[24px] font-extrabold text-status-verified block mt-0.5">
             {formatCurrency(totalCollected)}
           </span>
-          <span className="text-[11px] text-outline">Verified receipts</span>
+          <span className="text-[11px] text-outline">Payments marked paid this month</span>
         </div>
         <div className="p-4 rounded-xl bg-surface-card border border-border-clean shadow-xs">
           <span className="text-[11px] uppercase font-bold text-outline block">
@@ -140,17 +163,17 @@ export function PaymentsManager() {
           <span className="font-headline text-[24px] font-extrabold text-charcoal-accent block mt-0.5">
             {payments.length}
           </span>
-          <span className="text-[11px] text-outline">UPI, NEFT &amp; Cash</span>
+          <span className="text-[11px] text-outline">Recorded across all methods</span>
         </div>
         <div className="p-4 rounded-xl bg-surface-card border border-border-clean shadow-xs">
           <span className="text-[11px] uppercase font-bold text-outline block">
-            Gateway Reconciliation
+            Payments needing review
           </span>
           <span className="font-headline text-[24px] font-extrabold text-secondary block mt-0.5">
-            {payments.length > 0 ? "100% Match" : "0 Records"}
+            {needsReview}
           </span>
-          <span className="text-[11px] text-status-verified font-medium">
-            {payments.length > 0 ? "0 discrepancies" : "No transactions to reconcile"}
+          <span className="text-[11px] text-outline font-medium">
+            Pending or failed manual records
           </span>
         </div>
       </div>
@@ -265,7 +288,7 @@ export function PaymentsManager() {
                   onChange={(e) => {
                     setSelectedBookingId(e.target.value);
                     const b = bookings.find((bk) => bk.id === e.target.value);
-                    if (b) setAmount(String(b.balanceDue || b.totalAmount));
+                    if (b) setAmount(String(b.balanceDue ?? b.totalAmount));
                   }}
                   className="w-full px-3 py-2 rounded-xl border border-border-clean bg-surface-subtle text-on-surface"
                 >
@@ -286,6 +309,8 @@ export function PaymentsManager() {
                   <input
                     type="number"
                     required
+                    min="0.01"
+                    step="0.01"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-border-clean bg-surface-subtle text-on-surface font-mono font-bold"

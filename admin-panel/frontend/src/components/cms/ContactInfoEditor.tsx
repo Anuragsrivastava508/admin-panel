@@ -34,8 +34,12 @@ export function ContactInfoEditor() {
             if (d.googleMapsUrl) setGoogleMapsUrl(d.googleMapsUrl);
           }
         }
-      } catch (e) {
-        console.error(e);
+      } catch (error) {
+        showToast(
+          "Could not load contact details",
+          error instanceof Error ? error.message : "The content service is unavailable.",
+          "error"
+        );
       }
     };
     fetchInfo();
@@ -67,12 +71,21 @@ export function ContactInfoEditor() {
       });
 
       if (res.ok) {
-        showToast("Contact Info Synced", "Live headers, telephone links and WhatsApp desk updated", "success");
+        showToast(
+          "Contact details saved",
+          "Saved in the admin database. Public website publishing is not connected.",
+          "success"
+        );
       } else {
-        showToast("Error", "Could not save contact details", "error");
+        const data = await res.json();
+        showToast("Could not save contact details", data.error || "Please try again.", "error");
       }
-    } catch {
-      showToast("Error", "Server connection issue", "error");
+    } catch (error) {
+      showToast(
+        "Could not save contact details",
+        error instanceof Error ? error.message : "The content service is unavailable.",
+        "error"
+      );
     } finally {
       setIsSaving(false);
     }
@@ -87,11 +100,11 @@ export function ContactInfoEditor() {
               Contact &amp; Business Governance
             </h2>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-headline font-bold bg-status-verified-bg text-status-verified border border-status-verified/20">
-              PUBLIC SITE SYNC
+              ADMIN DRAFT
             </span>
           </div>
           <p className="text-[13px] text-outline mt-1">
-            Update telephone links, WhatsApp dispatch numbers, and depot addresses displayed on budhramtravels.com.
+            Edit the stored contact information. Publishing updates to the public site is not connected here.
           </p>
         </div>
       </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { CarFront } from "lucide-react";
 
 export type TabKey =
   | "dashboard"
@@ -13,6 +14,7 @@ export type TabKey =
   | "customer-crm"
   | "payments"
   | "homepage-cms"
+  | "website-handoff"
   | "media-gallery"
   | "testimonials"
   | "contact-and-business-info"
@@ -63,15 +65,11 @@ export function Sidebar({
         }`}
       >
         <div className="flex flex-col h-full overflow-hidden">
-          {/* Brand Header with Official Logo */}
+          {/* Brand header */}
           <div className="h-16 px-4 flex items-center justify-between border-b border-border-clean bg-surface-card flex-shrink-0">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white border border-border-clean flex items-center justify-center p-1 overflow-hidden shadow-xs ring-1 ring-border-strong/10">
-                <img
-                  alt="Budhram Tour and Travels Official Logo"
-                  className="w-full h-full object-contain"
-                  src="https://lh3.googleusercontent.com/aida/AEtjO1WFLS27Jgil9OT1dtyBMdjMr5eRstz9UXlBMSLVBeSlN2pZsP22Eoi7ZCzd1oe-wVN4OW2zgckS2ZjJmVi_B972WlWH5nuqjDng7OMR549tXe45e4xrZAGO4IoEDrc_tiE96tCM0VQm5p8n-suEGU8L9HL-Sa-LF3gim-Rd1ruu7YK_YzbTPIo4W5xH1jLYo61q8VUO7Fi4ls0GkUOzOacm9wkxhTC6rv8a0pa-UyHfF88ieZHXA8chxsA"
-                />
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-charcoal-accent text-gold-light shadow-sm">
+                <CarFront aria-hidden="true" size={21} />
               </div>
               <div className="flex flex-col min-w-0">
                 <span className="font-headline text-[15px] font-extrabold text-charcoal-accent tracking-tight leading-none truncate">
@@ -88,19 +86,18 @@ export function Sidebar({
               type="button"
               onClick={onCloseMobile}
               className="lg:hidden p-1.5 rounded-lg text-outline hover:bg-surface-subtle"
+              aria-label="Close navigation"
             >
               <span className="material-symbols-outlined text-[20px]">close</span>
             </button>
           </div>
 
-          {/* Operational Grid Badge */}
+          {/* Workspace label */}
           <div className="px-3 pt-3 pb-1">
             <div className="px-3 py-1.5 rounded-lg bg-surface-subtle border border-border-clean flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-status-verified animate-pulse"></span>
-                <span className="font-headline text-[11px] font-semibold text-charcoal-accent">
-                  Fleet Grid Active
-                </span>
+                <span className="w-2 h-2 rounded-full bg-status-verified"></span>
+                <span className="font-headline text-[11px] font-semibold text-charcoal-accent">Operations</span>
               </div>
               <span className="font-headline text-[10px] font-bold text-secondary uppercase">
                 DELHI NCR
@@ -128,6 +125,14 @@ export function Sidebar({
                 Travel &amp; Fleet Ops
               </div>
               <div className="space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => handleNavClick("website-handoff")}
+                  className={`w-full ${navItemClass("website-handoff")}`}
+                >
+                  <span className="material-symbols-outlined text-[19px]">folder_zip</span>
+                  <span>Website Source Files</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => handleNavClick("force-tempo-fleet")}
@@ -279,19 +284,15 @@ export function Sidebar({
           </nav>
         </div>
 
-        {/* Fleet Hub status footer */}
+        {/* Workspace footer */}
         <div className="p-3 border-t border-border-clean bg-surface-subtle/50 flex-shrink-0">
           <div className="flex items-center justify-between rounded-lg p-2.5 bg-surface-card border border-border-clean">
             <div className="flex flex-col min-w-0">
-              <span className="font-headline text-[11px] font-bold text-charcoal-accent leading-none">
-                Hub DEL-MAIN-01
-              </span>
-              <span className="text-[10px] text-outline mt-1 font-medium truncate">
-                Majnu Ka Tilla Depot
-              </span>
+              <span className="font-headline text-[11px] font-bold text-charcoal-accent leading-none">Budhram operations</span>
+              <span className="text-[10px] text-outline mt-1 font-medium truncate">Delhi NCR</span>
             </div>
-            <span className="text-[9px] font-headline font-bold px-1.5 py-0.5 rounded bg-status-verified-bg text-status-verified">
-              LIVE
+            <span className="text-[9px] font-headline font-bold px-1.5 py-0.5 rounded bg-surface-subtle text-outline">
+              ADMIN
             </span>
           </div>
         </div>

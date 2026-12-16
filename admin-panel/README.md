@@ -20,7 +20,7 @@ admin panel/
 │   │   │   └── env.js                  # Environment variable validation & loader
 │   │   ├── controllers/
 │   │   │   ├── authController.js       # Admin login, registration, me, password
-│   │   │   ├── bookingController.js    # Manifests, sequential PNR (BTT-2026-XXXXX), balance due
+│   │   │   ├── bookingController.js    # Manifests, sequential yearly PNRs, balance due
 │   │   │   ├── enquiryController.js    # Inquiries, leads, sequential IDs, customer sync
 │   │   │   ├── vehicleController.js    # 12S/17S fleet registry & odometer tracking
 │   │   │   ├── driverController.js     # Mountain chauffeurs & passes certification
@@ -138,7 +138,7 @@ NODE_ENV=development
 DATABASE_URL="file:./dev.db"
 
 # JWT Secret for admin authentication (min 32 chars in production)
-JWT_SECRET="0975c6733c86152de336d1d196a03ce8590cf2511ebd64a283d518a6685cb6edc1e9e66b9be94883db9ea852e60a0680"
+JWT_SECRET="replace-with-a-unique-secret-of-at-least-32-characters"
 ADMIN_SESSION_COOKIE="budhram_admin_session"
 
 # Allowed CORS Origins (comma-separated)
@@ -228,6 +228,18 @@ No setup required. The database file is located at `backend/prisma/dev.db`.
 | **Content**  | `/api/content` | GET, POST | Public (GET) / Protected (POST) | Homepage CMS schema |
 | **Content**  | `/api/content/sync` | POST | Protected | CDN Edge Cache invalidation |
 | **Settings** | `/api/settings` / `/api/contact` | GET, PUT, PATCH | Public (GET) / Protected | Business configuration & tariffs |
+| **Website Files** | `/api/website-handoff` | GET | Protected | List uploaded website source archives |
+| **Website Files** | `/api/website-handoff/upload?filename=<name>.zip` | POST | Protected | Store a website ZIP archive (50 MB max) |
+| **Website Files** | `/api/website-handoff/:id` | DELETE | Protected | Delete an uploaded website archive |
+
+## Website source handoff
+
+The admin sidebar's **Website Source Files** section accepts public website project ZIP archives for review.
+Uploads are limited to 50 MB each, are stored without extraction or execution in
+`backend/uploads/website-handoff`, and are only accessible through authenticated admin endpoints.
+Remove `.env` files, API keys, passwords, and `node_modules` before uploading. The uploaded project is
+not deployed or published; connect the site's hosting or publish API separately to enable live updates.
+For production, mount persistent storage for this directory and include it in the server's backup plan.
 
 ---
 
@@ -243,9 +255,24 @@ node backend/scripts/test-api-endpoints.js
 node backend/scripts/test-frontend-proxy-e2e.js
 ```
 
+These scripts create and remove test records. Point `DATABASE_URL` to an isolated test database before running them; do not run them against a production database.
+
 ---
 
 ## 6. Production Deployment Instructions
+
+### Website and Admin Integration
+
+- Website inquiry forms should submit to `POST /api/enquiries`; booking requests should submit to `POST /api/bookings`. These endpoints store records for the admin dashboard and create in-app notifications. Visitors stay on the public website.
+- This repository contains the admin panel and API, not the public website source. The website must be configured to call these endpoints for its forms to appear in the panel.
+- Payments are recorded manually in the panel. No payment gateway or verified payment webhook is configured, so public booking requests cannot mark an advance as paid.
+- CMS content is saved as an admin draft. Publishing it to the public website needs an integration in that website's source.
+
+### Production Configuration
+
+Use a persistent PostgreSQL database for deployment. Generate the matching Prisma client from `backend/` with `npm run prisma:generate:postgres`. For a new, empty production database only, apply the schema once with `npx prisma db push --schema prisma/schema.postgresql.prisma`; review and back up any existing database before schema changes. The local SQLite database is not automatically migrated to PostgreSQL.
+
+Set `NODE_ENV=production`, `DATABASE_URL`, and a unique `JWT_SECRET` of at least 32 characters on the backend. Set `ALLOWED_ORIGINS` to the exact public website and admin frontend origins. Set `BACKEND_URL` on the frontend to the deployed API origin; production builds fail when it is missing. Configure secrets in the hosting provider's environment settings, not in source files.
 
 ### Option A: Standard Linux VPS (Ubuntu / Debian / AWS EC2 / DigitalOcean)
 
@@ -306,10 +333,12 @@ node backend/scripts/test-frontend-proxy-e2e.js
 ### Option B: Platform as a Service (Render / Railway / Fly.io)
 
 - **Backend Service:**
-  - Build Command: `npm install && npx prisma generate`
-  - Start Command: `node server.js`
+  - Root directory: `backend`
+  - Build Command: `npm ci && npm run prisma:generate:postgres`
+  - Start Command: `npm start`
   - Environment Variables: Copy from `backend/.env.example`
 - **Frontend Service:**
-  - Build Command: `npm install && npm run build`
+  - Root directory: `frontend`
+  - Build Command: `npm ci && npm run build`
   - Start Command: `npm start`
   - Environment Variables: Set `BACKEND_URL` to your backend URL.

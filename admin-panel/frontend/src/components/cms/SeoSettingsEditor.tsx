@@ -30,8 +30,12 @@ export function SeoSettingsEditor() {
             if (d.googleAnalyticsId) setGoogleAnalyticsId(d.googleAnalyticsId);
           }
         }
-      } catch (e) {
-        console.error(e);
+      } catch (error) {
+        showToast(
+          "Could not load SEO draft",
+          error instanceof Error ? error.message : "The content service is unavailable.",
+          "error"
+        );
       }
     };
     fetchSeo();
@@ -61,10 +65,21 @@ export function SeoSettingsEditor() {
       });
 
       if (res.ok) {
-        showToast("SEO Metadata Saved", "Meta tags, schema and OG graphs staged for production", "success");
+        showToast(
+          "SEO draft saved",
+          "Saved in the admin database. Public website publishing is not connected.",
+          "success"
+        );
+      } else {
+        const data = await res.json();
+        showToast("Could not save SEO draft", data.error || "Please try again.", "error");
       }
-    } catch {
-      showToast("Error", "Server connection issue", "error");
+    } catch (error) {
+      showToast(
+        "Could not save SEO draft",
+        error instanceof Error ? error.message : "The content service is unavailable.",
+        "error"
+      );
     } finally {
       setIsSaving(false);
     }

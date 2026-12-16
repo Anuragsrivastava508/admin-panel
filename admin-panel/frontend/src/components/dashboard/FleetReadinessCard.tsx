@@ -21,9 +21,9 @@ export function FleetReadinessCard({
       <div className="rounded-xl bg-surface-subtle border border-border-clean p-4 flex items-center justify-between text-[12px] text-outline">
         <div className="flex items-center gap-2">
           <span className="material-symbols-outlined text-[18px]">info</span>
-          <span className="font-headline font-semibold text-charcoal-accent">No route advisory</span>
+          <span className="font-headline font-semibold text-charcoal-accent">Route status not configured</span>
         </div>
-        <span className="text-[11px]">All clear</span>
+        <span className="text-[11px]">Check with dispatch</span>
       </div>
 
       {/* Fleet Deployment Gauge */}

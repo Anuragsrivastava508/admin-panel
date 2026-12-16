@@ -31,7 +31,7 @@ async function verifyRealData() {
 
   // 1. Verify Packages
   console.log("\nTest 1: Verifying Circuits & Packages endpoint...");
-  const pkgRes = await fetch(`${baseUrl}/api/packages`);
+  const pkgRes = await fetch(`${baseUrl}/api/admin/packages`, { headers: authHeaders });
   const pkgData = await pkgRes.json();
   const packages = pkgData.packages || [];
   console.log(`Found ${packages.length} packages:`);
@@ -62,14 +62,14 @@ async function verifyRealData() {
 
   // 2. Verify Media Gallery
   console.log("Test 2: Verifying Media Gallery endpoint & category filtering...");
-  const mediaRes = await fetch(`${baseUrl}/api/media`);
+  const mediaRes = await fetch(`${baseUrl}/api/media`, { headers: authHeaders });
   const mediaData = await mediaRes.json();
   const media = mediaData.media || [];
   console.log(`Total Media Assets: ${media.length}`);
 
   const categories = ["EXTERIOR", "CABIN", "COCKPIT", "EXPEDITION"];
   for (const cat of categories) {
-    const catRes = await fetch(`${baseUrl}/api/media?category=${cat}`);
+    const catRes = await fetch(`${baseUrl}/api/media?category=${cat}`, { headers: authHeaders });
     const catData = await catRes.json();
     const count = catData.media?.length || 0;
     console.log(`  Category [${cat}]: ${count} photos`);
@@ -96,7 +96,7 @@ async function verifyRealData() {
 
   // 4. Verify Testimonials
   console.log("Test 4: Verifying customer testimonials...");
-  const testRes = await fetch(`${baseUrl}/api/testimonials`);
+  const testRes = await fetch(`${baseUrl}/api/admin/testimonials`, { headers: authHeaders });
   const testData = await testRes.json();
   const testimonials = testData.testimonials || [];
   console.log(`Total Testimonials: ${testimonials.length}`);
@@ -109,7 +109,7 @@ async function verifyRealData() {
 
   // 5. Verify Content Config
   console.log("Test 5: Verifying homepage & SEO content config...");
-  const contentRes = await fetch(`${baseUrl}/api/content?key=homepage_config`);
+  const contentRes = await fetch(`${baseUrl}/api/content?key=homepage_config`, { headers: authHeaders });
   const contentData = await contentRes.json();
   const hero = contentData.data?.hero;
   console.log(`  Hero Headline: "${hero?.headline}"`);
@@ -122,7 +122,7 @@ async function verifyRealData() {
 
   // 6. Verify Vehicles
   console.log("Test 6: Verifying Fleet Vehicles...");
-  const vehRes = await fetch(`${baseUrl}/api/vehicles`);
+  const vehRes = await fetch(`${baseUrl}/api/vehicles`, { headers: authHeaders });
   const vehData = await vehRes.json();
   const vehicles = vehData.vehicles || [];
   console.log(`Total Vehicles: ${vehicles.length}`);

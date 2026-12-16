@@ -3,12 +3,22 @@ const { hashPassword, comparePassword } = require("../utils/password");
 const { signToken } = require("../utils/jwt");
 const env = require("../config/env");
 
+// GET /api/auth/setup
+async function getSetupStatus(req, res, next) {
+  try {
+    const adminCount = await prisma.user.count();
+    return res.status(200).json({ registrationOpen: adminCount === 0 });
+  } catch (error) {
+    next(error);
+  }
+}
+
 // POST /api/auth/login
 async function login(req, res, next) {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password) {
       return res.status(400).json({ error: "Email and password are required" });
     }
 
@@ -65,7 +75,20 @@ async function register(req, res, next) {
   try {
     const { email, password, name, phone } = req.body;
 
-    if (!email || !password || !name) {
+    if (!req.admin && (await prisma.user.count()) > 0) {
+      return res.status(403).json({
+        error: "Admin registration is closed. Ask an existing administrator to create an account.",
+      });
+    }
+
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      typeof name !== "string" ||
+      !email.trim() ||
+      !password ||
+      !name.trim()
+    ) {
       return res.status(400).json({ error: "Name, email, and password are required" });
     }
 
@@ -75,7 +98,7 @@ async function register(req, res, next) {
 
     const searchEmail = email.trim().toLowerCase();
 
-    const existing = await prisma.user.findFirst({
+    const existing = await prisma.user.findUnique({
       where: { email: searchEmail },
     });
 
@@ -91,28 +114,31 @@ async function register(req, res, next) {
         name: name.trim(),
         password: hashedPassword,
         role: "ADMIN",
-        phone: phone ? phone.trim() : null,
+        phone: typeof phone === "string" && phone.trim() ? phone.trim() : null,
       },
     });
 
-    const token = signToken({
-      adminId: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-    });
+    let token;
+    if (!req.admin) {
+      token = signToken({
+        adminId: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+      });
 
-    res.cookie(env.COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: "/",
-    });
+      res.cookie(env.COOKIE_NAME, token, {
+        httpOnly: true,
+        secure: env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+        path: "/",
+      });
+    }
 
     return res.status(201).json({
       success: true,
-      token,
+      ...(token ? { token } : {}),
       admin: {
         id: user.id,
         name: user.name,
@@ -151,12 +177,17 @@ async function getMe(req, res) {
 async function updatePassword(req, res, next) {
   try {
     const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword) {
+    if (
+      typeof currentPassword !== "string" ||
+      typeof newPassword !== "string" ||
+      !currentPassword ||
+      !newPassword
+    ) {
       return res.status(400).json({ error: "Current and new password are required" });
     }
 
-    if (newPassword.length < 6) {
-      return res.status(400).json({ error: "Password must be at least 6 characters" });
+    if (typeof newPassword !== "string" || newPassword.length < 8) {
+      return res.status(400).json({ error: "Password must be at least 8 characters" });
     }
 
     const user = await prisma.user.findUnique({
@@ -185,6 +216,7 @@ async function updatePassword(req, res, next) {
 }
 
 module.exports = {
+  getSetupStatus,
   login,
   register,
   logout,

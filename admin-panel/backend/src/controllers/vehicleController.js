@@ -14,7 +14,31 @@ async function getVehicles(req, res, next) {
       },
     });
 
-    return res.status(200).json({ success: true, vehicles });
+    const responseVehicles = req.admin
+      ? vehicles
+      : vehicles.map((vehicle) => ({
+          id: vehicle.id,
+          name: vehicle.name,
+          tier: vehicle.tier,
+          seatingCapacity: vehicle.seatingCapacity,
+          color: vehicle.color,
+          features: vehicle.features,
+          ratePerKm: vehicle.ratePerKm,
+          status: vehicle.status,
+          imageUrl: vehicle.imageUrl,
+          driver: vehicle.driver
+            ? {
+                id: vehicle.driver.id,
+                name: vehicle.driver.name,
+                experienceYears: vehicle.driver.experienceYears,
+                certifiedPasses: vehicle.driver.certifiedPasses,
+                rating: vehicle.driver.rating,
+                photoUrl: vehicle.driver.photoUrl,
+              }
+            : null,
+        }));
+
+    return res.status(200).json({ success: true, vehicles: responseVehicles });
   } catch (error) {
     next(error);
   }

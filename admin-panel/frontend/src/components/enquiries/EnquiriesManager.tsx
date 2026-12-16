@@ -7,6 +7,22 @@ import { TableSkeleton } from "@/components/ui/TableSkeleton";
 import { ConfirmationModal } from "@/components/ui/ConfirmationModal";
 import { ManualBookingModal } from "@/components/bookings/ManualBookingModal";
 
+const leadStatusOptions = [
+  { value: "NEW", label: "New" },
+  { value: "CONTACTED", label: "Contacted" },
+  { value: "FOLLOW_UP", label: "Follow-up" },
+  { value: "QUOTE_SENT", label: "Quotation Sent" },
+  { value: "CONFIRMED", label: "Confirmed" },
+  { value: "CANCELLED", label: "Cancelled" },
+  { value: "COMPLETED", label: "Completed" },
+];
+const legacyLeadStatuses: Record<string, string> = {
+  CONVERTED: "CONFIRMED",
+  CLOSED: "CANCELLED",
+  RESOLVED: "COMPLETED",
+};
+const canonicalLeadStatus = (status: string) => legacyLeadStatuses[status] || status;
+
 export function EnquiriesManager() {
   const { showToast } = useToast();
 
@@ -18,6 +34,8 @@ export function EnquiriesManager() {
   // Filters
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
 
   // Modals & Active Lead Details
   const [selectedEnquiry, setSelectedEnquiry] = useState<any | null>(null);
@@ -45,6 +63,8 @@ export function EnquiriesManager() {
       const url = new URL("/api/inquiries", window.location.origin);
       if (search) url.searchParams.set("search", search);
       if (statusFilter !== "ALL") url.searchParams.set("status", statusFilter);
+      if (fromDate) url.searchParams.set("from", fromDate);
+      if (toDate) url.searchParams.set("to", toDate);
 
       const res = await fetch(url.toString());
       if (res.ok) {
@@ -106,7 +126,7 @@ export function EnquiriesManager() {
     }, 12000);
 
     return () => clearInterval(interval);
-  }, [search, statusFilter]);
+  }, [search, statusFilter, fromDate, toDate]);
 
   // Update Status
   const handleUpdateStatus = async (id: string, newStatus: string) => {
@@ -293,10 +313,9 @@ export function EnquiriesManager() {
         return "bg-purple-50 text-purple-700 border-purple-200 font-semibold";
       case "FOLLOW_UP":
         return "bg-amber-50 text-amber-700 border-amber-200 font-semibold";
-      case "CONVERTED":
+      case "CONFIRMED":
         return "bg-emerald-50 text-emerald-800 border-emerald-200 font-bold";
-      case "CLOSED":
-      case "RESOLVED":
+      case "COMPLETED":
         return "bg-slate-100 text-slate-700 border-slate-200 font-semibold";
       case "CANCELLED":
         return "bg-red-50 text-red-700 border-red-200 font-semibold";
@@ -309,13 +328,13 @@ export function EnquiriesManager() {
 
   // Pipeline Counts
   const totalLeads = enquiries.length;
-  const newCount = enquiries.filter((e) => e.status === "NEW").length;
-  const contactedCount = enquiries.filter((e) => e.status === "CONTACTED").length;
-  const followUpCount = enquiries.filter((e) => e.status === "FOLLOW_UP").length;
-  const convertedCount = enquiries.filter((e) => e.status === "CONVERTED").length;
-  const closedCount = enquiries.filter(
-    (e) => e.status === "CLOSED" || e.status === "CANCELLED" || e.status === "RESOLVED"
-  ).length;
+  const countByStatus = (status: string) =>
+    enquiries.filter((enquiry) => canonicalLeadStatus(enquiry.status) === status).length;
+  const newCount = countByStatus("NEW");
+  const contactedCount = countByStatus("CONTACTED");
+  const followUpCount = countByStatus("FOLLOW_UP");
+  const quoteSentCount = countByStatus("QUOTE_SENT");
+  const confirmedCount = countByStatus("CONFIRMED");
 
   return (
     <div className="flex flex-col gap-6">
@@ -331,7 +350,7 @@ export function EnquiriesManager() {
             </span>
           </div>
           <p className="text-[13px] text-outline mt-1">
-            Incoming inquiries from budhramtravels.com are saved here instantly with automated WhatsApp admin alerts.
+            Manage enquiries saved through the backend. The existing public website form is not yet connected to this CRM.
           </p>
         </div>
 
@@ -416,37 +435,38 @@ export function EnquiriesManager() {
         </div>
 
         <div
-          onClick={() => setStatusFilter("CONVERTED")}
+          onClick={() => setStatusFilter("QUOTE_SENT")}
           className={`cursor-pointer p-3.5 rounded-xl border transition-all ${
-            statusFilter === "CONVERTED"
+            statusFilter === "QUOTE_SENT"
+              ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+              : "bg-surface-card text-charcoal-accent border-border-clean hover:bg-surface-subtle"
+          }`}
+        >
+          <div className="text-[11px] font-headline font-bold uppercase tracking-wider text-blue-600">
+            Quotation Sent
+          </div>
+          <div className="font-headline text-[22px] font-extrabold mt-1">{quoteSentCount}</div>
+        </div>
+
+        <div
+          onClick={() => setStatusFilter("CONFIRMED")}
+          className={`cursor-pointer p-3.5 rounded-xl border transition-all ${
+            statusFilter === "CONFIRMED"
               ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
               : "bg-surface-card text-charcoal-accent border-border-clean hover:bg-surface-subtle"
           }`}
         >
           <div className="text-[11px] font-headline font-bold uppercase tracking-wider text-emerald-600">
-            Converted PNRs
+            Confirmed
           </div>
-          <div className="font-headline text-[22px] font-extrabold mt-1">{convertedCount}</div>
-        </div>
-
-        <div
-          onClick={() => setStatusFilter("CLOSED")}
-          className={`cursor-pointer p-3.5 rounded-xl border transition-all ${
-            statusFilter === "CLOSED"
-              ? "bg-slate-700 text-white border-slate-700 shadow-xs"
-              : "bg-surface-card text-charcoal-accent border-border-clean hover:bg-surface-subtle"
-          }`}
-        >
-          <div className="text-[11px] font-headline font-bold uppercase tracking-wider text-slate-600">
-            Closed / Cancelled
-          </div>
-          <div className="font-headline text-[22px] font-extrabold mt-1">{closedCount}</div>
+          <div className="font-headline text-[22px] font-extrabold mt-1">{confirmedCount}</div>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-surface-card rounded-2xl border border-border-clean p-4 shadow-xs flex flex-col md:flex-row items-center justify-between gap-3">
-        <div className="relative w-full md:w-96">
+      <div className="bg-surface-card rounded-2xl border border-border-clean p-4 shadow-xs flex flex-col gap-3">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+        <div className="relative w-full lg:max-w-96">
           <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px]">
             search
           </span>
@@ -468,7 +488,7 @@ export function EnquiriesManager() {
           )}
         </div>
 
-        <div className="flex items-center gap-2 w-full md:w-auto">
+        <div className="flex flex-wrap items-center gap-2">
           <label className="text-[12px] font-headline font-bold text-outline whitespace-nowrap">
             Pipeline Stage:
           </label>
@@ -478,15 +498,50 @@ export function EnquiriesManager() {
             className="px-3 py-2 rounded-xl text-[13px] border border-border-clean bg-surface-card text-charcoal-accent font-medium focus:outline-none focus:ring-1 focus:ring-charcoal-accent"
           >
             <option value="ALL">All Inquiries</option>
-            <option value="NEW">New (Unread)</option>
-            <option value="CONTACTED">Contacted</option>
-            <option value="FOLLOW_UP">Follow Up</option>
-            <option value="CONVERTED">Converted to Booking</option>
-            <option value="CLOSED">Closed</option>
-            <option value="CANCELLED">Cancelled</option>
-            <option value="QUOTE_SENT">Quote Sent</option>
+            {leadStatusOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
           </select>
+          <label className="text-[12px] font-headline font-bold text-outline" htmlFor="enquiry-from-date">
+            Submitted from
+          </label>
+          <input
+            id="enquiry-from-date"
+            type="date"
+            value={fromDate}
+            max={toDate || undefined}
+            onChange={(event) => setFromDate(event.target.value)}
+            className="px-3 py-2 rounded-xl text-[13px] border border-border-clean bg-surface-card text-charcoal-accent"
+          />
+          <label className="text-[12px] font-headline font-bold text-outline" htmlFor="enquiry-to-date">
+            Submitted to
+          </label>
+          <input
+            id="enquiry-to-date"
+            type="date"
+            value={toDate}
+            min={fromDate || undefined}
+            onChange={(event) => setToDate(event.target.value)}
+            className="px-3 py-2 rounded-xl text-[13px] border border-border-clean bg-surface-card text-charcoal-accent"
+          />
         </div>
+        </div>
+        {(search || statusFilter !== "ALL" || fromDate || toDate) && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setStatusFilter("ALL");
+              setFromDate("");
+              setToDate("");
+            }}
+            className="self-start text-[12px] font-semibold text-secondary hover:underline"
+          >
+            Clear filters
+          </button>
+        )}
       </div>
 
       {/* Inquiries Table */}
@@ -502,9 +557,9 @@ export function EnquiriesManager() {
               No inquiries found
             </h4>
             <p className="text-[13px] text-outline mt-1 max-w-sm mx-auto">
-              {search || statusFilter !== "ALL"
+              {search || statusFilter !== "ALL" || fromDate || toDate
                 ? "No inquiries match your current filter criteria."
-                : "New incoming customer inquiries from the website will appear here in real-time."}
+                : "Enquiries saved through the backend will appear here."}
             </p>
           </div>
         ) : (
@@ -533,7 +588,7 @@ export function EnquiriesManager() {
                 {enquiries.map((enquiry) => {
                   const cleanPhone = (enquiry.phone || "").replace(/\D/g, "");
                   const formattedPhone = cleanPhone.startsWith("91") ? cleanPhone : `91${cleanPhone}`;
-                  const isNew = enquiry.status === "NEW";
+                  const isNew = canonicalLeadStatus(enquiry.status) === "NEW";
 
                   return (
                     <tr
@@ -628,18 +683,17 @@ export function EnquiriesManager() {
                       {/* 11. Status */}
                       <td className="py-3 px-3 whitespace-nowrap">
                         <select
-                          value={enquiry.status}
+                          value={canonicalLeadStatus(enquiry.status)}
                           onChange={(e) => handleUpdateStatus(enquiry.id, e.target.value)}
                           className={`text-[11px] font-headline font-bold px-2.5 py-1 rounded-full border outline-none cursor-pointer ${getStatusBadge(
-                            enquiry.status
+                            canonicalLeadStatus(enquiry.status)
                           )}`}
                         >
-                          <option value="NEW">NEW</option>
-                          <option value="CONTACTED">CONTACTED</option>
-                          <option value="FOLLOW_UP">FOLLOW UP</option>
-                          <option value="CONVERTED">CONVERTED</option>
-                          <option value="CLOSED">CLOSED</option>
-                          <option value="CANCELLED">CANCELLED</option>
+                          {leadStatusOptions.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
                         </select>
                       </td>
 
@@ -937,18 +991,18 @@ export function EnquiriesManager() {
                   Update Lead Pipeline Status:
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {["NEW", "CONTACTED", "FOLLOW_UP", "CONVERTED", "CLOSED", "CANCELLED"].map((st) => (
+                  {leadStatusOptions.map(({ value: st, label }) => (
                     <button
                       key={st}
                       type="button"
                       onClick={() => handleUpdateStatus(selectedEnquiry.id, st)}
                       className={`px-3 py-1.5 rounded-xl text-[12px] font-headline font-bold border transition-all ${
-                        selectedEnquiry.status === st
+                        canonicalLeadStatus(selectedEnquiry.status) === st
                           ? "bg-charcoal-accent text-white border-charcoal-accent shadow-xs"
                           : "bg-surface-card text-charcoal-accent border-border-clean hover:bg-surface-subtle"
                       }`}
                     >
-                      {st.replace("_", " ")}
+                      {label}
                     </button>
                   ))}
                 </div>
@@ -1060,7 +1114,7 @@ export function EnquiriesManager() {
           onSuccess={() => {
             setIsConvertModalOpen(false);
             if (conversionLead) {
-              handleUpdateStatus(conversionLead.id, "CONVERTED");
+              handleUpdateStatus(conversionLead.id, "CONFIRMED");
             }
             setConversionLead(null);
             fetchEnquiries();

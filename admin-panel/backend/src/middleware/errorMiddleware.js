@@ -5,7 +5,7 @@ function notFoundHandler(req, res, next) {
 }
 
 function errorHandler(err, req, res, next) {
-  const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
+  const statusCode = err.status || err.statusCode || (res.statusCode === 200 ? 500 : res.statusCode);
   console.error(`[Error] ${req.method} ${req.originalUrl}:`, err.message || err);
 
   res.status(statusCode).json({

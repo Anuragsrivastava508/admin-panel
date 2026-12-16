@@ -15,11 +15,12 @@ export function PackagesManager() {
   const [editingPackage, setEditingPackage] = useState<any | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const activeCount = packages.filter((pkg) => pkg.status === "ACTIVE").length;
 
   const fetchPackages = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/packages");
+      const res = await fetch("/api/admin/packages");
       if (res.ok) {
         const data = await res.json();
         setPackages(data.packages || []);
@@ -64,11 +65,11 @@ export function PackagesManager() {
               Tour Packages &amp; Himalayan Circuits
             </h2>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-headline font-bold bg-gold-subtle text-secondary border border-gold-light/20">
-              {packages.length} ACTIVE ROUTES
+              {activeCount} ACTIVE / {packages.length} TOTAL
             </span>
           </div>
           <p className="text-[13px] text-outline mt-1">
-            Manage public website packages, distance specifications, and KM billing rates.
+            Manage trip records and their ACTIVE, DRAFT, or INACTIVE state. The public website is not connected to these records yet.
           </p>
         </div>
 
@@ -121,7 +122,7 @@ export function PackagesManager() {
                   ) : (
                     <div className="flex flex-col items-center justify-center text-slate-400 gap-1">
                       <span className="material-symbols-outlined text-[32px]">landscape</span>
-                      <span className="text-[11px] font-medium">No image uploaded</span>
+                      <span className="text-[11px] font-medium">No image URL</span>
                     </div>
                   )}
                   <div className="absolute inset-0 bg-gradient-to-t from-charcoal-accent/80 via-transparent to-transparent"></div>
@@ -139,6 +140,15 @@ export function PackagesManager() {
                         <span>FEATURED</span>
                       </span>
                     )}
+                    <span
+                      className={`px-2 py-0.5 rounded-md font-headline font-bold text-[10px] shadow-sm ${
+                        pkg.status === "ACTIVE"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {pkg.status || "DRAFT"}
+                    </span>
                   </div>
 
                   <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-white text-[12px]">
@@ -224,7 +234,7 @@ export function PackagesManager() {
       <ConfirmationModal
         isOpen={!!deleteTarget}
         title="Delete Tour Package"
-        message={`Are you sure you want to delete "${deleteTarget?.title}"? It will no longer be visible on the public website or booking desk.`}
+        message={`Delete "${deleteTarget?.title}" from the CRM and public API? Existing bookings will remain but lose this package link.`}
         confirmLabel="Yes, Delete Package"
         isLoading={isDeleting}
         onConfirm={handleDeleteConfirm}

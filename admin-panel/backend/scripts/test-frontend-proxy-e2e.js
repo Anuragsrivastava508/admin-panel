@@ -1,5 +1,6 @@
 async function runE2ETests() {
-  console.log("=== END-TO-END VERIFICATION: FRONTEND (PORT 3000) -> BACKEND (PORT 5000) ===");
+  const frontendUrl = process.env.E2E_FRONTEND_URL || "http://localhost:3000";
+  console.log(`=== END-TO-END VERIFICATION: FRONTEND (${frontendUrl}) -> BACKEND ===`);
 
   let passed = 0;
   let failed = 0;
@@ -16,31 +17,31 @@ async function runE2ETests() {
 
   try {
     // 1. Check API proxy through frontend port 3000
-    console.log("\n1. Testing Frontend /api/health Proxy (http://localhost:3000/api/health)");
-    const healthRes = await fetch("http://localhost:3000/api/health");
+    console.log(`\n1. Testing Frontend /api/health Proxy (${frontendUrl}/api/health)`);
+    const healthRes = await fetch(`${frontendUrl}/api/health`);
     const healthJson = await healthRes.json();
     assert(healthRes.status === 200, `Frontend proxies /api/health to Express backend (HTTP 200)`);
     assert(healthJson.service === "Budhram Tour & Travels Node.js REST API", `Service name confirms Express backend`);
     assert(healthJson.database === "connected", `Database connection status is connected`);
 
     // 2. Check /login page rendering
-    console.log("\n2. Testing Frontend Login Page (http://localhost:3000/login)");
-    const loginPageRes = await fetch("http://localhost:3000/login");
+    console.log(`\n2. Testing Frontend Login Page (${frontendUrl}/login)`);
+    const loginPageRes = await fetch(`${frontendUrl}/login`);
     const loginHtml = await loginPageRes.text();
     assert(loginPageRes.status === 200, `Login page returns HTTP 200`);
-    assert(loginHtml.includes("BUDHRAM TOUR"), `Login page contains Budhram Tour branding`);
-    assert(loginHtml.includes("Honest KM Meter Dispatch System"), `Login page contains dispatch badge`);
+    assert(loginHtml.includes("BUDHRAM"), `Login page contains the Budhram brand`);
+    assert(loginHtml.includes("Operations workspace"), `Login page contains the operations workspace label`);
 
     // 3. Check Unauthenticated Dashboard Redirect
-    console.log("\n3. Testing Protected Dashboard Route (http://localhost:3000/ without cookie)");
-    const unauthRes = await fetch("http://localhost:3000/", { redirect: "manual" });
+    console.log(`\n3. Testing Protected Dashboard Route (${frontendUrl}/ without cookie)`);
+    const unauthRes = await fetch(`${frontendUrl}/`, { redirect: "manual" });
     assert(unauthRes.status === 307 || unauthRes.status === 302, `Unauthenticated user redirected (Status: ${unauthRes.status})`);
     const location = unauthRes.headers.get("location");
     assert(location && location.includes("/login"), `Redirect destination is /login (got: ${location})`);
 
     // 4. Test Login through Frontend Proxy
-    console.log("\n4. Testing Admin Login via Frontend Proxy (http://localhost:3000/api/auth/login)");
-    const loginApiRes = await fetch("http://localhost:3000/api/auth/login", {
+    console.log(`\n4. Testing Admin Login via Frontend Proxy (${frontendUrl}/api/auth/login)`);
+    const loginApiRes = await fetch(`${frontendUrl}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -56,8 +57,8 @@ async function runE2ETests() {
     assert(!!token, `JWT token received`);
 
     // 5. Test Accessing Dashboard with Auth Cookie
-    console.log("\n5. Testing Protected Dashboard with Cookie (http://localhost:3000/ with budhram_admin_session)");
-    const authPageRes = await fetch("http://localhost:3000/", {
+    console.log(`\n5. Testing Protected Dashboard with Cookie (${frontendUrl}/ with budhram_admin_session)`);
+    const authPageRes = await fetch(`${frontendUrl}/`, {
       headers: {
         Cookie: `budhram_admin_session=${token}`,
       },
@@ -68,7 +69,7 @@ async function runE2ETests() {
 
     // 6. Test Stats Proxy
     console.log("\n6. Testing /api/stats via Frontend Proxy");
-    const statsRes = await fetch("http://localhost:3000/api/stats", {
+    const statsRes = await fetch(`${frontendUrl}/api/stats`, {
       headers: {
         Cookie: `budhram_admin_session=${token}`,
       },
@@ -81,28 +82,61 @@ async function runE2ETests() {
 
     // 7. Test Vehicles Proxy
     console.log("\n7. Testing /api/vehicles via Frontend Proxy");
-    const vehiclesRes = await fetch("http://localhost:3000/api/vehicles");
+    const vehiclesRes = await fetch(`${frontendUrl}/api/vehicles`);
     const vehiclesJson = await vehiclesRes.json();
     assert(vehiclesRes.status === 200, `/api/vehicles returns HTTP 200`);
     assert(vehiclesJson.vehicles.length === 3, `Vehicles count is 3`);
 
     // 8. Test Packages Proxy
     console.log("\n8. Testing /api/packages via Frontend Proxy");
-    const packagesRes = await fetch("http://localhost:3000/api/packages");
+    const packagesRes = await fetch(`${frontendUrl}/api/packages`);
     const packagesJson = await packagesRes.json();
     assert(packagesRes.status === 200, `/api/packages returns HTTP 200`);
     assert(packagesJson.packages.length === 4, `Packages count is 4`);
+    assert(
+      packagesJson.packages.every((pkg) => !("_count" in pkg) && !("status" in pkg)),
+      `Public package proxy omits internal fields`
+    );
+    const adminPackagesRes = await fetch(`${frontendUrl}/api/admin/packages`, {
+      headers: {
+        Cookie: `budhram_admin_session=${token}`,
+      },
+    });
+    const adminPackagesJson = await adminPackagesRes.json();
+    assert(adminPackagesRes.status === 200, `/api/admin/packages returns HTTP 200 for admin`);
+    assert(
+      adminPackagesJson.packages.every((pkg) => "_count" in pkg),
+      `Admin package proxy includes manager data`
+    );
 
-    // 9. Test CMS Content Proxy
-    console.log("\n9. Testing /api/content?key=homepage_config via Frontend Proxy");
-    const contentRes = await fetch("http://localhost:3000/api/content?key=homepage_config");
+    const publicMediaRes = await fetch(`${frontendUrl}/api/media`);
+    assert(publicMediaRes.status === 401, `Unauthenticated media reads are blocked`);
+    const adminTestimonialsRes = await fetch(`${frontendUrl}/api/admin/testimonials`, {
+      headers: {
+        Cookie: `budhram_admin_session=${token}`,
+      },
+    });
+    assert(adminTestimonialsRes.status === 200, `/api/admin/testimonials is accessible to admin`);
+
+    // 9. Test public and admin CMS content proxies
+    console.log("\n9. Testing published CMS content via Frontend Proxy");
+    const publicContentRes = await fetch(`${frontendUrl}/api/public/content?key=homepage_config`);
+    const publicContentJson = await publicContentRes.json();
+    assert(publicContentRes.status === 200, `/api/public/content returns HTTP 200`);
+    assert(publicContentJson.success === true, `Public content endpoint returns a success envelope`);
+
+    const contentRes = await fetch(`${frontendUrl}/api/content?key=homepage_config`, {
+      headers: {
+        Cookie: `budhram_admin_session=${token}`,
+      },
+    });
     const contentJson = await contentRes.json();
-    assert(contentRes.status === 200, `/api/content returns HTTP 200`);
-    assert(contentJson.key === "homepage_config", `Content key is homepage_config`);
+    assert(contentRes.status === 200, `/api/content returns HTTP 200 for an authenticated admin`);
+    assert(contentJson.key === "homepage_config", `Admin draft content key is homepage_config`);
 
     // 10. Test Bookings Proxy
     console.log("\n10. Testing /api/bookings via Frontend Proxy");
-    const bookingsRes = await fetch("http://localhost:3000/api/bookings", {
+    const bookingsRes = await fetch(`${frontendUrl}/api/bookings`, {
       headers: {
         Cookie: `budhram_admin_session=${token}`,
       },

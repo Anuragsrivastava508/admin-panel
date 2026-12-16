@@ -62,8 +62,12 @@ export function DynamicContentManager() {
             if (d.modules && Array.isArray(d.modules)) setModules(d.modules);
           }
         }
-      } catch (e) {
-        console.error(e);
+      } catch (error) {
+        showToast(
+          "Could not load CMS draft",
+          error instanceof Error ? error.message : "The content service is unavailable.",
+          "error"
+        );
       }
     };
     fetchContent();
@@ -117,15 +121,23 @@ export function DynamicContentManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-
-      // Also trigger CDN edge sync
-      await fetch("/api/content/sync", { method: "POST" });
+      const data = await res.json();
 
       if (res.ok) {
-        showToast("Published to Edge", "Website CMS schema synced across 12 CDN edge nodes", "success");
+        showToast(
+          "CMS draft saved",
+          "Saved in the admin database. Public website publishing is not connected.",
+          "success"
+        );
+      } else {
+        showToast("Could not save CMS draft", data.error || "Please try again.", "error");
       }
-    } catch {
-      showToast("Error", "Could not publish content", "error");
+    } catch (error) {
+      showToast(
+        "Could not save CMS draft",
+        error instanceof Error ? error.message : "The content service is unavailable.",
+        "error"
+      );
     } finally {
       setIsPublishing(false);
     }
@@ -133,30 +145,22 @@ export function DynamicContentManager() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Top CMS Controller Header (from Stitch design) */}
+      {/* CMS editor header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-border-clean">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="px-2.5 py-0.5 rounded-lg bg-status-verified-bg text-status-verified font-headline text-[11px] font-bold flex items-center gap-1 border border-status-verified/20">
-              <span className="w-1.5 h-1.5 rounded-full bg-status-verified animate-pulse"></span>
-              <span>LIVE CMS SYNC: ACTIVE</span>
+            <span className="px-2.5 py-0.5 rounded-lg bg-gold-subtle text-secondary font-headline text-[11px] font-bold flex items-center gap-1 border border-gold-light/20">
+              <span>Drafts saved in admin</span>
             </span>
             <span className="text-[12px] text-outline">
-              Host: <strong className="text-charcoal-accent font-semibold">budhramtravels.com</strong>
-            </span>
-            <span className="w-1 h-1 rounded-full bg-border-strong"></span>
-            <span className="text-[12px] text-outline flex items-center gap-1">
-              <span className="material-symbols-outlined text-[15px] text-secondary">
-                verified_user
-              </span>
-              <span>Published by Deepanshu Prajapati</span>
+              Public website publishing is not connected
             </span>
           </div>
           <h1 className="font-headline text-[24px] text-charcoal-accent font-extrabold tracking-tight">
-            Website CMS &amp; Live Dynamic Section Controller
+            Website content drafts
           </h1>
           <p className="text-[13px] text-outline">
-            Direct production schema editor for all 12 modules of Budhram Tour And Travels public portal.
+            Edit and preview the saved content model. Changes are not published to the public site from this repository.
           </p>
         </div>
 
@@ -193,7 +197,7 @@ export function DynamicContentManager() {
             >
               {isPublishing ? "sync" : "cloud_upload"}
             </span>
-            <span>{isPublishing ? "Deploying..." : "Publish to Production"}</span>
+            <span>{isPublishing ? "Saving..." : "Save draft"}</span>
           </button>
         </div>
       </div>
@@ -206,7 +210,7 @@ export function DynamicContentManager() {
               Configured Modules
             </span>
             <span className="font-headline text-[22px] font-extrabold text-charcoal-accent">
-              {modules.filter((m) => m.active).length} / {modules.length} Active
+              {modules.filter((m) => m.active).length} / {modules.length} Enabled in draft
             </span>
           </div>
           <div className="w-10 h-10 rounded-xl bg-status-verified-bg text-status-verified flex items-center justify-center">
@@ -220,7 +224,7 @@ export function DynamicContentManager() {
               KM Rate Matrix
             </span>
             <span className="font-headline text-[20px] font-extrabold text-charcoal-accent">
-              ₹24 - ₹34 <span className="text-[12px] text-outline font-normal">/ KM</span>
+            Fare settings
             </span>
           </div>
           <div className="w-10 h-10 rounded-xl bg-gold-subtle text-secondary flex items-center justify-center">
@@ -231,7 +235,7 @@ export function DynamicContentManager() {
         <div className="p-4 rounded-xl bg-surface-card border border-border-clean shadow-xs flex items-center justify-between">
           <div className="flex flex-col">
             <span className="text-[11px] font-headline uppercase text-outline font-bold">
-              24/7 Desk Sync
+              Contact information
             </span>
             <span className="font-headline text-[15px] font-bold text-charcoal-accent truncate">
               {hotline}
@@ -245,10 +249,10 @@ export function DynamicContentManager() {
         <div className="p-4 rounded-xl bg-surface-card border border-border-clean shadow-xs flex items-center justify-between">
           <div className="flex flex-col">
             <span className="text-[11px] font-headline uppercase text-outline font-bold">
-              CDN Edge Nodes
+              Public publishing
             </span>
-            <span className="font-headline text-[22px] font-extrabold text-status-verified">
-              100% Synced
+            <span className="font-headline text-[15px] font-extrabold text-secondary">
+              Not connected
             </span>
           </div>
           <div className="w-10 h-10 rounded-xl bg-status-verified-bg text-status-verified flex items-center justify-center">
@@ -275,7 +279,7 @@ export function DynamicContentManager() {
             </span>
           </div>
           <p className="text-[12px] text-outline">
-            Click any module to configure its parameters. Toggle visibility to mount or unmount from public web.
+            Adjust the saved module settings here. Publishing them requires a connected public website.
           </p>
 
           <div className="flex flex-col gap-2">
@@ -329,7 +333,7 @@ export function DynamicContentManager() {
                     className={`w-3 h-3 rounded-full transition-colors ${
                       m.active ? "bg-status-verified" : "bg-slate-400"
                     }`}
-                    title={m.active ? "Enabled on Public Site" : "Hidden from Public Site"}
+                    title={m.active ? "Enabled in saved draft" : "Disabled in saved draft"}
                   />
                 </div>
               </div>
@@ -350,8 +354,8 @@ export function DynamicContentManager() {
                   Module Configuration: {modules.find((m) => m.id === activeModuleId)?.name}
                 </h3>
               </div>
-              <span className="text-[11px] font-bold text-status-verified">
-                Changes Staged for Edge
+              <span className="text-[11px] font-bold text-outline">
+                Draft editor
               </span>
             </div>
 
@@ -435,13 +439,13 @@ export function DynamicContentManager() {
                   onClick={handlePublish}
                   className="px-5 py-2 rounded-xl bg-charcoal-accent text-white font-headline text-[13px] font-bold shadow-md hover:bg-slate-800 transition-colors"
                 >
-                  Save &amp; Invalidate Edge Cache
+                  Save draft
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Split Preview (Live View of Public Hero Section) */}
+          {/* Local preview of the saved hero content */}
           {showSplitPreview && (
             <div className="bg-surface-card rounded-2xl border border-border-clean shadow-xs p-6 flex flex-col gap-3">
               <div className="flex items-center justify-between pb-2 border-b border-border-clean">
@@ -449,10 +453,10 @@ export function DynamicContentManager() {
                   <span className="material-symbols-outlined text-[16px] text-secondary">
                     visibility
                   </span>
-                  <span>Live Render Preview: budhramtravels.com</span>
+                  <span>Local content preview</span>
                 </span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-status-verified-bg text-status-verified">
-                  REAL-TIME PREVIEW
+                  PREVIEW ONLY
                 </span>
               </div>
 

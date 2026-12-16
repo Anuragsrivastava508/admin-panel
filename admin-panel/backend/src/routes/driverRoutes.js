@@ -1,10 +1,10 @@
 const express = require("express");
 const router = express.Router();
 const driverController = require("../controllers/driverController");
-const { protectAdmin } = require("../middleware/authMiddleware");
+const { protectAdmin, optionalAuth } = require("../middleware/authMiddleware");
 
 // GET all drivers
-router.get("/", driverController.getDrivers);
+router.get("/", optionalAuth, driverController.getDrivers);
 
 // POST register driver
 router.post("/", protectAdmin, driverController.createDriver);

@@ -6,12 +6,38 @@ async function getSettings(req, res, next) {
     const [siteSetting, fareSettings, routeAdvisories] = await Promise.all([
       prisma.siteSetting.findUnique({
         where: { id: "default" },
+        select: {
+          agencyName: true,
+          phone: true,
+          alternatePhone: true,
+          email: true,
+          address: true,
+          honestKmPledgeText: true,
+          defaultTerms: true,
+          updatedAt: true,
+        },
       }),
       prisma.fareSetting.findMany({
         orderBy: { effectiveFrom: "desc" },
+        select: {
+          vehicleTier: true,
+          baseRatePerKm: true,
+          driverAllowancePerDay: true,
+          nightHaltPerNight: true,
+          hillStateSurchargePerDay: true,
+          minKmPerDay: true,
+          effectiveFrom: true,
+        },
       }),
       prisma.routeAdvisory.findMany({
         orderBy: { updatedAt: "desc" },
+        select: {
+          routeName: true,
+          status: true,
+          advisoryText: true,
+          chainRequired: true,
+          updatedAt: true,
+        },
       }),
     ]);
 

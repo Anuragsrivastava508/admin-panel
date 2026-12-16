@@ -1,16 +1,35 @@
 const crypto = require("crypto");
 const prisma = require("../config/db");
+const packageStatuses = new Set(["ACTIVE", "DRAFT", "INACTIVE"]);
+
+const publicPackageSelect = {
+  id: true,
+  title: true,
+  slug: true,
+  destination: true,
+  startingLocation: true,
+  duration: true,
+  distanceKm: true,
+  basePrice: true,
+  priceType: true,
+  featured: true,
+  overview: true,
+  includedServices: true,
+  excludedServices: true,
+  images: true,
+  highlightBadge: true,
+};
 
 // GET /api/packages, /api/tours
 async function getPackages(req, res, next) {
   try {
+    const isAdmin = Boolean(req.admin);
     const packages = await prisma.tripPackage.findMany({
+      where: isAdmin ? undefined : { status: "ACTIVE" },
       orderBy: { createdAt: "desc" },
-      include: {
-        _count: {
-          select: { bookings: true },
-        },
-      },
+      ...(isAdmin
+        ? { include: { _count: { select: { bookings: true } } } }
+        : { select: publicPackageSelect }),
     });
 
     return res.status(200).json({ success: true, packages, tours: packages });
@@ -23,15 +42,15 @@ async function getPackages(req, res, next) {
 async function getPackageById(req, res, next) {
   try {
     const { id } = req.params;
+    const isAdmin = Boolean(req.admin);
     const pkg = await prisma.tripPackage.findFirst({
       where: {
         OR: [{ id }, { slug: id }],
+        ...(isAdmin ? {} : { status: "ACTIVE" }),
       },
-      include: {
-        _count: {
-          select: { bookings: true },
-        },
-      },
+      ...(isAdmin
+        ? { include: { _count: { select: { bookings: true } } } }
+        : { select: publicPackageSelect }),
     });
 
     if (!pkg) {
@@ -67,6 +86,10 @@ async function createPackage(req, res, next) {
     if (!title || !destination) {
       return res.status(400).json({ error: "Title and destination are required" });
     }
+    const packageStatus = status === undefined ? "ACTIVE" : String(status).trim().toUpperCase();
+    if (!packageStatuses.has(packageStatus)) {
+      return res.status(400).json({ error: "Status must be ACTIVE, DRAFT, or INACTIVE" });
+    }
 
     let baseSlug = title
       .toLowerCase()
@@ -91,7 +114,7 @@ async function createPackage(req, res, next) {
         basePrice: Number(basePrice) || 0,
         priceType: priceType || "KM-Based Fare",
         featured: Boolean(featured),
-        status: status || "ACTIVE",
+        status: packageStatus,
         overview: overview ? overview.trim() : null,
         includedServices: includedServices ? includedServices.trim() : null,
         excludedServices: excludedServices ? excludedServices.trim() : null,
@@ -127,6 +150,12 @@ async function updatePackage(req, res, next) {
     } = req.body;
 
     const data = {};
+    if (status !== undefined) {
+      if (typeof status !== "string" || !packageStatuses.has(status.trim().toUpperCase())) {
+        return res.status(400).json({ error: "Status must be ACTIVE, DRAFT, or INACTIVE" });
+      }
+      data.status = status.trim().toUpperCase();
+    }
     if (title !== undefined) data.title = title.trim();
     if (destination !== undefined) data.destination = destination.trim();
     if (startingLocation !== undefined) data.startingLocation = startingLocation ? startingLocation.trim() : null;
@@ -135,7 +164,6 @@ async function updatePackage(req, res, next) {
     if (basePrice !== undefined) data.basePrice = Number(basePrice);
     if (priceType !== undefined) data.priceType = priceType;
     if (featured !== undefined) data.featured = Boolean(featured);
-    if (status !== undefined) data.status = status;
     if (overview !== undefined) data.overview = overview;
     if (includedServices !== undefined) data.includedServices = includedServices;
     if (excludedServices !== undefined) data.excludedServices = excludedServices;

@@ -1,4 +1,5 @@
 const prisma = require("../config/db");
+const publicContentKeys = new Set(["homepage_config", "contact_info", "seo_config"]);
 
 // GET /api/content
 async function getContent(req, res, next) {
@@ -34,30 +35,70 @@ async function getContent(req, res, next) {
   }
 }
 
+// GET /api/public/content
+async function getPublicContent(req, res, next) {
+  try {
+    const key = typeof req.query.key === "string" ? req.query.key : "homepage_config";
+    if (!publicContentKeys.has(key)) {
+      return res.status(404).json({ success: false, error: "Published content not found" });
+    }
+
+    const content = await prisma.websiteContent.findFirst({
+      where: {
+        key,
+        lastPublishedAt: { not: null },
+      },
+      select: {
+        key: true,
+        data: true,
+        lastPublishedAt: true,
+      },
+    });
+
+    if (!content) {
+      return res.status(200).json({ success: true, key, data: null });
+    }
+
+    let data;
+    try {
+      data = JSON.parse(content.data);
+    } catch {
+      data = content.data;
+    }
+
+    return res.status(200).json({
+      success: true,
+      key: content.key,
+      data,
+      lastPublishedAt: content.lastPublishedAt,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 // POST /api/content
 async function saveContent(req, res, next) {
   try {
     const { key, data } = req.body;
 
-    if (!key || !data) {
+    if (typeof key !== "string" || !key.trim() || data === undefined) {
       return res.status(400).json({ error: "Key and data are required" });
     }
 
     const dataString = typeof data === "string" ? data : JSON.stringify(data);
-    const publishedBy = req.admin ? `${req.admin.name} (${req.admin.role})` : "Super Admin";
-
     const updated = await prisma.websiteContent.upsert({
-      where: { key },
+      where: { key: key.trim() },
       update: {
         data: dataString,
-        lastPublishedAt: new Date(),
-        publishedBy,
+        lastPublishedAt: null,
+        publishedBy: null,
       },
       create: {
-        key,
+        key: key.trim(),
         data: dataString,
-        lastPublishedAt: new Date(),
-        publishedBy,
+        lastPublishedAt: null,
+        publishedBy: null,
       },
     });
 
@@ -74,40 +115,17 @@ async function saveContent(req, res, next) {
 }
 
 // POST /api/content/sync
-async function syncContent(req, res, next) {
-  try {
-    const timestamp = new Date();
-    const publishedBy = req.admin ? `${req.admin.name} (${req.admin.role})` : "Super Admin";
-
-    await prisma.websiteContent.updateMany({
-      data: {
-        lastPublishedAt: timestamp,
-        publishedBy,
-      },
-    });
-
-    await prisma.systemNotification.create({
-      data: {
-        title: "Live Edge Sync Completed",
-        message: "Static cache invalidated across Delhi NCR CDN nodes. budhramtravels.com updated.",
-        type: "SYSTEM",
-      },
-    });
-
-    return res.status(200).json({
-      success: true,
-      message: "Synced with budhramtravels.com production edge",
-      timestamp,
-      edgeNodesUpdated: 12,
-      cacheStatus: "INVALIDATED_AND_WARMED",
-    });
-  } catch (error) {
-    next(error);
-  }
+function syncContent(req, res) {
+  return res.status(503).json({
+    success: false,
+    error:
+      "Public website publishing is not connected. CMS changes are saved in the admin database, but were not published.",
+  });
 }
 
 module.exports = {
   getContent,
+  getPublicContent,
   saveContent,
   syncContent,
 };

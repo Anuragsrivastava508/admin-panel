@@ -98,7 +98,7 @@ async function createBooking(req, res, next) {
     }
 
     const cleanPhone = customerPhone.replace(/[\s\-\(\)\+]/g, "");
-    if (cleanPhone.length < 10) {
+    if (!/^\d{10,15}$/.test(cleanPhone)) {
       return res.status(400).json({ success: false, error: "Please enter a valid 10-digit phone number" });
     }
 
@@ -114,9 +114,38 @@ async function createBooking(req, res, next) {
       return res.status(400).json({ success: false, error: "Travel date is required" });
     }
 
+    if (typeof travelDate !== "string") {
+      return res.status(400).json({ success: false, error: "Invalid travel date format" });
+    }
+
     const parsedTravelDate = new Date(travelDate);
     if (isNaN(parsedTravelDate.getTime())) {
       return res.status(400).json({ success: false, error: "Invalid travel date format" });
+    }
+
+    if (customerEmail !== undefined && customerEmail !== null && typeof customerEmail !== "string") {
+      return res.status(400).json({ success: false, error: "Email address must be a string" });
+    }
+
+    const km = estimatedKm === undefined || estimatedKm === "" ? 0 : Number(estimatedKm);
+    const rate = ratePerKm === undefined || ratePerKm === "" ? 0 : Number(ratePerKm);
+    const calculatedTotal = km * rate;
+    const adv =
+      !req.admin || advancePaid === undefined || advancePaid === ""
+        ? 0
+        : Number(advancePaid);
+
+    if (!Number.isFinite(km) || km < 0 || !Number.isFinite(rate) || rate < 0) {
+      return res.status(400).json({ success: false, error: "Distance and rate must be valid non-negative numbers" });
+    }
+
+    if (!Number.isFinite(calculatedTotal) || !Number.isFinite(adv) || adv < 0 || adv > calculatedTotal) {
+      return res.status(400).json({ success: false, error: "Advance payment must not exceed the booking total" });
+    }
+
+    const parsedReturnDate = returnDate ? new Date(returnDate) : null;
+    if (parsedReturnDate && isNaN(parsedReturnDate.getTime())) {
+      return res.status(400).json({ success: false, error: "Invalid return date format" });
     }
 
     // Find or create customer
@@ -168,72 +197,75 @@ async function createBooking(req, res, next) {
       });
     }
 
-    const km = Number(estimatedKm) || 0;
-    const rate = Number(ratePerKm) || 0;
-    const calculatedTotal = km * rate;
-    const adv = Number(advancePaid) || 0;
     const balance = Math.max(0, calculatedTotal - adv);
 
-    // Generate formatted Sequential PNR (BTT-2026-XXXXX)
-    const count = await prisma.booking.count();
+    const pnrPrefix = `BTT-${new Date().getFullYear()}-`;
+    const count = await prisma.booking.count({
+      where: { pnr: { startsWith: pnrPrefix } },
+    });
     let bookingNum = count + 1;
-    let pnr = `BTT-2026-${String(bookingNum).padStart(5, "0")}`;
+    let pnr = `${pnrPrefix}${String(bookingNum).padStart(5, "0")}`;
     let pnrExists = await prisma.booking.findUnique({ where: { pnr } });
     while (pnrExists) {
       bookingNum += 1;
-      pnr = `BTT-2026-${String(bookingNum).padStart(5, "0")}`;
+      pnr = `${pnrPrefix}${String(bookingNum).padStart(5, "0")}`;
       pnrExists = await prisma.booking.findUnique({ where: { pnr } });
     }
 
-    const booking = await prisma.booking.create({
-      data: {
-        pnr,
-        customerId: customer.id,
-        vehicleId: vehicleId || null,
-        driverId: driverId || null,
-        tripPackageId: tripPackageId || null,
-        pickupLocation: pickupLocation.trim(),
-        destination: destination.trim(),
-        travelDate: parsedTravelDate,
-        returnDate: returnDate ? new Date(returnDate) : null,
-        passengerCount: Number(passengerCount) || 1,
-        estimatedKm: km,
-        ratePerKm: rate,
-        totalAmount: calculatedTotal,
-        advancePaid: adv,
-        paymentStatus: adv >= calculatedTotal && calculatedTotal > 0 ? "PAID" : adv > 0 ? "PARTIAL" : "PENDING",
-        bookingStatus: "PENDING",
-        source: source || "WEBSITE_BOOKING",
-        specialNotes: specialNotes || null,
-      },
-      include: {
-        customer: true,
-        vehicle: true,
-        driver: true,
-        tripPackage: true,
-      },
-    });
-
-    if (adv > 0) {
-      await prisma.payment.create({
+    const booking = await prisma.$transaction(async (tx) => {
+      const createdBooking = await tx.booking.create({
         data: {
-          transactionId: "TXN-" + crypto.randomBytes(6).toString("hex").toUpperCase(),
-          bookingId: booking.id,
-          amount: adv,
-          paymentMethod: "UPI",
-          paymentStatus: "PAID",
-          referenceNote: `Advance payment for PNR ${pnr}`,
+          pnr,
+          customerId: customer.id,
+          vehicleId: req.admin ? vehicleId || null : null,
+          driverId: req.admin ? driverId || null : null,
+          tripPackageId: tripPackageId || null,
+          pickupLocation: pickupLocation.trim(),
+          destination: destination.trim(),
+          travelDate: parsedTravelDate,
+          returnDate: parsedReturnDate,
+          passengerCount: Number(passengerCount) || 1,
+          estimatedKm: km,
+          ratePerKm: rate,
+          totalAmount: calculatedTotal,
+          advancePaid: adv,
+          paymentStatus:
+            adv >= calculatedTotal && calculatedTotal > 0 ? "PAID" : adv > 0 ? "PARTIAL" : "PENDING",
+          bookingStatus: "PENDING",
+          source: source || "WEBSITE_BOOKING",
+          specialNotes: specialNotes || null,
+        },
+        include: {
+          customer: true,
+          vehicle: true,
+          driver: true,
+          tripPackage: true,
         },
       });
-    }
 
-    await prisma.systemNotification.create({
-      data: {
-        title: `Booking Request: ${pnr}`,
-        message: `${customerName} booked trip to ${destination}. Estimated: ₹${calculatedTotal.toLocaleString()}`,
-        type: "BOOKING",
-        link: "/bookings",
-      },
+      if (adv > 0) {
+        await tx.payment.create({
+          data: {
+            transactionId: "TXN-" + crypto.randomBytes(6).toString("hex").toUpperCase(),
+            bookingId: createdBooking.id,
+            amount: adv,
+            paymentMethod: "MANUAL",
+            paymentStatus: "PAID",
+            referenceNote: `Advance payment for PNR ${pnr}`,
+          },
+        });
+      }
+
+      await tx.systemNotification.create({
+        data: {
+          title: `Booking Request: ${pnr}`,
+          message: `${customerName} booked trip to ${destination}. Estimated: ₹${calculatedTotal.toLocaleString()}`,
+          type: "BOOKING",
+          link: "/bookings",
+        },
+      });
+
+      return createdBooking;
     });
 
     return res.status(201).json({

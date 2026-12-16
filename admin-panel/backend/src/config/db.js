@@ -1,3 +1,5 @@
+require("./env");
+
 const { PrismaClient } = require("@prisma/client");
 
 let prisma;

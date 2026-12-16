@@ -3,8 +3,8 @@ const router = express.Router();
 const contentController = require("../controllers/contentController");
 const { protectAdmin } = require("../middleware/authMiddleware");
 
-// GET content (publicly available for website and CMS preview)
-router.get("/", contentController.getContent);
+// GET saved drafts (admin protected)
+router.get("/", protectAdmin, contentController.getContent);
 
 // POST save content (admin protected)
 router.post("/", protectAdmin, contentController.saveContent);
